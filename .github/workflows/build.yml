@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Dennis Godowsky
+#
+# Phosphor U's builds.
+# - Every push and pull request: the unit tests, the licence check and a debug build.
+# - A tag vX.Y.Z (scripts/tag-release.sh makes one): the same, then the APK built and
+#   signed with the release key from the repository's secrets, and published as a
+#   GitHub release with these files:
+#     Phosphor-U-X.Y.Z.apk   the app
+#     Phosphor-U.apk         the same file without the version, so
+#                         /releases/latest/download/Phosphor-U.apk is always the newest
+#     SHA256SUMS          checksums of both
+#   The notes are that version's CHANGELOG.md entry. Without the key there is no APK:
+#   an APK signed with a throwaway key could never be updated later.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Rebuild the release for this existing tag (vX.Y.Z)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: The voice and sherpa-onnx (pinned by SHA-256)
+        run: scripts/fetch-u-parts.sh
+
+      - name: Tests, licence check, debug build
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          python3 scripts/check-licences.py
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Signed release APK
+        if: env.TAG != ''
+        env:
+          KEYSTORE_B64: ${{ secrets.PHOSPHOR_KEYSTORE_B64 }}
+          PHOSPHOR_KEYSTORE_PASSWORD: ${{ secrets.PHOSPHOR_KEYSTORE_PASSWORD }}
+          PHOSPHOR_KEY_ALIAS: ${{ secrets.PHOSPHOR_KEY_ALIAS }}
+          PHOSPHOR_KEY_PASSWORD: ${{ secrets.PHOSPHOR_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::No release key in the repository's secrets: no release without it (README, Signing)"
+            exit 1
+          fi
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          [ "v$version" = "$TAG" ] || { echo "::error::$TAG, but app/build.gradle.kts says $version"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          PHOSPHOR_KEYSTORE="$RUNNER_TEMP/release.jks" ./gradlew --no-daemon assembleRelease
+          rm -f "$RUNNER_TEMP/release.jks"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Phosphor-U-$version.apk"
+          cp "dist/Phosphor-U-$version.apk" dist/Phosphor-U.apk
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$signer" verify --print-certs "dist/Phosphor-U-$version.apk" | head -3
+          (cd dist && sha256sum *.apk > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_notes.py "$TAG" > notes.md
+          title="Phosphor U ${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file notes.md
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$title" --notes-file notes.md --verify-tag
+          fi

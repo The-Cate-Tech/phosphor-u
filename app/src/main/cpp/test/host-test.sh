@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build Phosphor U's engine for this computer and run it on a real model:
-#   android-u/app/src/main/cpp/test/host-test.sh MODEL.gguf [LLAMA_SRC]
+#   app/src/main/cpp/test/host-test.sh MODEL.gguf [LLAMA_SRC]
 # A small model with a thinking switch is best (Qwen3 1.7B). LLAMA_SRC: a llama.cpp
 # checkout at the pinned commit, to build without fetching it.
 set -euo pipefail

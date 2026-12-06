@@ -7,9 +7,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    // the README's screenshots, drawn from the real screens on a computer (Screenshots.kt)
+    id("app.cash.paparazzi")
 }
 
-// the same release key as Phosphor Link (android/README.md): keystore.properties here,
+// the same release key as Phosphor Link (README.md, Signing): keystore.properties here,
 // or the release build's secrets on GitHub
 val signing = Properties().apply {
     val f = rootProject.file("keystore.properties")
@@ -29,8 +31,8 @@ android {
         applicationId = "org.catetech.phosphor.u"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1805
-        versionName = "0.18.5"  // released with Phosphor, same number
+        versionCode = 1806  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
+        versionName = "0.18.6"
         ndk { abiFilters += "arm64-v8a" }  // phones; the voice and engines ship arm64 only
         externalNativeBuild {
             cmake {

@@ -8,3 +8,8 @@ keystore.properties
 app/libs/
 app/src/main/assets/voice/
 app/src/main/assets/licenses/litert-lm/
+.kotlin/
+dist/
+notes.md
+# Paparazzi writes here; the copies the README shows are in docs/screenshots
+app/src/test/snapshots/

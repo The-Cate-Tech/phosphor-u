@@ -56,9 +56,14 @@ data class UState(
     val lastCrash: String? = null,         // what went wrong the last time the app stopped
 )
 
-class UViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = Store(app.filesDir)
-    private val _s = MutableStateFlow(UState())
+class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
+    /** The app's own: Android makes it with the Application alone. */
+    constructor(app: Application) : this(app, null)
+    // preview: the screens drawn with sample state, for the README's screenshots
+    // (src/test/.../Screenshots.kt). The store is opened only when something reads or
+    // writes it, which a preview never does, so nothing on the phone is touched.
+    private val store by lazy { Store(app.filesDir) }
+    private val _s = MutableStateFlow(preview ?: UState())
     val state: StateFlow<UState> = _s
     // every engine call runs on this one thread: llama.cpp and LiteRT-LM are not
     // thread-safe, and the phone has one model in memory at a time
@@ -69,7 +74,9 @@ class UViewModel(app: Application) : AndroidViewModel(app) {
     val speaker by lazy { Speaker(app) }
     private val cancelDownloads = HashMap<String, AtomicBoolean>()
 
-    init {
+    init { if (preview == null) start(app) }
+
+    private fun start(app: Application) {
         _s.update { it.copy(lastCrash = CrashLog.take(app)) }
         refresh()
         val s = store.settings()

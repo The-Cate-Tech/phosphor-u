@@ -1,0 +1,180 @@
+# Why Phosphor U is built the way it is
+
+Each decision, what was chosen, and why. Phosphor's own decisions are in
+[Phosphor's DECISIONS.md](https://github.com/The-Cate-Tech/phosphor/blob/main/docs/DECISIONS.md);
+Phosphor Link's in [its DECISIONS.md](https://github.com/The-Cate-Tech/phosphor-link/blob/main/docs/DECISIONS.md).
+
+## What the app is
+
+**A second app, not a mode of Phosphor Link (0.18.3).** Link is a thin client: 25 MB,
+no models, one job. Running models on the phone needs llama.cpp, LiteRT-LM and the voice:
+340 MB, and a newer Kotlin than Link uses. Two apps keep Link small, mean nothing in
+Phosphor U can break it, and let each person install only what they use. The name: U, as
+in you, the phone in your hand.
+
+**Offline first.** The phone has no computer to fall back on, so everything (the model,
+the voice, the chats) works with no connection at all. The only connection the app ever
+makes is a download the person taps.
+
+## Engines
+
+**Both engines, picked by the file (0.18.3).** llama.cpp runs any GGUF, the same files
+as Phosphor on the computer, so a model someone already has works. LiteRT-LM is faster
+on the GPU but runs only models Google converts. The person chooses a model; the file's
+type chooses the engine. Both sit behind one interface (`ChatEngine`), so the screens
+don't know which is running.
+
+**One engine thread.** Neither llama.cpp nor LiteRT-LM is thread-safe, and a phone holds
+one model at a time. Every engine call runs on one dedicated thread, so a load, a reply
+and an unload can never overlap.
+
+**llama.cpp built from source, at a pinned commit.** The NDK build lets ggml use ARM's
+KleidiAI kernels for the phone's CPU, and the source is exactly what the GPL notice
+points to. CMake fetches llama.cpp at a fixed commit (b13019); `LLAMA_SRC` points it at a
+local checkout for offline builds.
+
+**The model's own template, through llama.cpp's common library (0.18.3).** llama.h's
+built-in template list knows formats, not switches: Qwen3's Off would have needed a
+prompt hack. llama.cpp's common library renders the GGUF's own Jinja template with
+`enable_thinking` and `reasoning_effort`, and parses the stream back into thought and
+answer for every format it knows, gpt-oss's channels included. Template tags leaked into
+answers until the reasoning format was set to DeepSeek's (which the parser uses for all
+of them); the host test checks for that now.
+
+**Earlier turns are reused.** The conversation the model has already read is kept
+between turns, so a reply only reads the new message. On a phone CPU, re-reading a long
+chat every turn would make the second reply slower than the first.
+
+**Kotlin 2.2 and AGP 8.13 (0.18.3).** LiteRT-LM's library is built with Kotlin 2.2;
+Kotlin 2.1 can't read its metadata, and Kotlin 2.2 with AGP 8.7 failed to build. So
+Phosphor U moved to AGP 8.13.2 and Gradle 8.14.3. Phosphor Link stays where it is; being
+separate projects is what made that possible.
+
+**64-bit ARM only.** Every phone that can hold a useful model in memory is arm64. One ABI
+keeps the APK from doubling.
+
+## The TPU
+
+**No TPU, said plainly (0.18.3).** The Tensor G5's TPU is reached through Google's
+Tensor SDK, a sign-up beta, and the phone admits only apps on Google's allowlist (package
+and signing key). A GPL app anyone can rebuild can't be on it. LiteRT-LM is Google's way
+to the TPU when it opens, so Phosphor U uses LiteRT-LM already, for the GPU.
+
+## Voice
+
+**Voice inside the APK, as asked (0.18.3).** Kokoro and Whisper tiny.en make the APK
+340 MB, but voice works offline from the first start, with nothing fetched later and
+nothing to go wrong on a train.
+
+**sherpa-onnx for both.** One runtime runs Whisper (listening) and Kokoro (speaking), on
+the CPU, with no Google speech services: those send audio to Google, and GrapheneOS
+phones often don't have them.
+
+**Kokoro reads a sentence at a time.** It starts speaking when the first sentence of the
+answer is done, instead of waiting for the whole answer.
+
+**Hold to talk.** Holding the mic button makes it clear when the phone is listening, and
+the recording ends when the finger lifts. No always-on listening.
+
+## Personalities
+
+**The same instructions as on the computer (0.18.3).** Assistant, Creative, Teacher,
+Terminal coach, Writer, Storyteller and Plain are Phosphor's personalities, so a
+personality behaves the same on both. The spoken ones are told their reply may be read
+aloud, so they write plain sentences without markdown.
+
+**A personality carries its dials.** Temperature, answer length, how much to think and
+which voice belong to who the model is: a storyteller wants a high temperature and no
+thinking; a terminal coach the opposite. Built-in ones can't be edited; tapping one makes
+your own copy, so an update can improve the built-ins without overwriting your changes.
+
+**Each chat keeps its personality and thinking level.** Switching in one chat doesn't
+change another.
+
+## Models
+
+**A model to start with, a tap away (0.18.5).** An app that opens on "no model loaded"
+loses people. The first start offers one model as one button: Gemma 4 E2B Heretic,
+Google's phone-sized Gemma 4 with its refusals removed by Heretic. It was asked for: a
+small Heretic model, on LiteRT-LM if possible, otherwise a GGUF. No Heretic model exists
+for LiteRT-LM (Google converts only its own releases), so it's a GGUF on llama.cpp. It's
+Apache-2.0, and the app says plainly that answering more doesn't mean being more
+accurate.
+
+**Not inside the APK.** At 3.4 GB it would make the APK too big for GitHub's 2 GB file
+limit, and everyone would download it on every update.
+
+**Downloads are checked (0.18.5).** A model with a known SHA-256 is checked before it
+becomes a model; a broken or swapped download is deleted, and the app says so. The
+checksum is the one Hugging Face publishes for the file, recorded in `Catalog.kt`.
+
+**Downloads only when tapped, and they resume.** Nothing is fetched in the background.
+A download cut off by a lost signal picks up where it stopped.
+
+**Gated models open their page (0.18.3).** Gemma's own releases need a Hugging Face
+account and an accepted licence. Phosphor U never signs in or keeps a token: it opens the
+model's page in the browser, and the person imports the file after.
+
+**Import any file.** Android's file picker, so no storage permission. The file is copied
+into the app's private storage, where only the app can read it.
+
+## Privacy and reliability
+
+**Nothing leaves the phone.** Chats, personalities and settings are JSON in the app's
+private storage. Android's backup is off for the app. No analytics, no crash reporting
+service, no account, no Google Play services.
+
+**A crash stays on the phone (0.18.5).** The app keeps the last crash and shows it at the
+next start with a Copy button, for a bug report if the person chooses to send one. It
+came from a real bug: the app closed on Models, every time, because a downloaded file and
+its line in the download list had the same key in one list. Compose stops the app on a
+repeated key. The keys are namespaced now ("have:", "get:"), and the screenshot test
+draws that screen with both kinds in it.
+
+**Tested where there's no phone (0.18.3).** The engine is plain C++ behind a thin JNI
+layer, so `host-test.sh` runs the same file on a computer against a real model: thought
+and answer apart, no template tags in the answer, earlier turns reused, stop works.
+
+## Its own repository (0.18.6)
+
+**Moved out of Phosphor's repository, with its whole history.** Until 0.18.5 the app was
+`android-u/` inside Phosphor. It moved here because:
+
+- **Its own releases.** A 340 MB APK no longer rides along with every Phosphor release,
+  and an app fix no longer needs one.
+- **Its own build.** The app needs the NDK, pinned parts and a newer Kotlin; none of that
+  belongs in a Python project's builds.
+- **Its own issues and history.**
+
+The history came with it (`git subtree split`), so every commit since the first is still
+here, with its message.
+
+**The version continues from Phosphor's (0.18.6).** Android refuses an update whose
+`versionCode` is lower than the installed one, and installed copies are 1805 (0.18.5).
+Starting over at 0.1 would have broken every update. From here the app's version moves at
+its own pace.
+
+**The same package name and release key as before.** `org.catetech.phosphor.u`, signed
+with the key Phosphor Link uses: installed copies update in place and keep their chats.
+
+**`fetch-u-parts.sh` lives here now.** The large parts (sherpa-onnx, the voice models,
+LiteRT-LM's notices) are fetched at build time, each checked against a SHA-256 written
+in the script, instead of being committed: 300 MB of binaries would make every clone
+slow, and a pinned checksum proves the build used exactly those files.
+
+**The release is the tag.** `scripts/tag-release.sh` refuses to tag without a CHANGELOG
+entry, with uncommitted changes, or when main isn't pushed, and the build refuses a tag
+that doesn't match `versionName`.
+
+**No key, no release.** Without the release key in the repository's secrets, a tag
+fails loudly. An APK signed with a throwaway key installs once and can never be updated.
+
+**Screenshots drawn from the code (0.18.6).** There's no KVM where the app is built, so
+no emulator. Paparazzi draws the real Compose screens on the JVM with Android's own
+layout library, from sample data in `Screenshots.kt`. `UViewModel` takes a preview state
+and then opens nothing (its store is opened only when first used), so no model loads and
+no file is touched. Photos from a real phone can sit beside them.
+
+**Fixed-name downloads.** Each release carries `Phosphor-U.apk` as well as
+`Phosphor-U-X.Y.Z.apk`, so `/releases/latest/download/Phosphor-U.apk` is always the
+newest and can be shared as one link.

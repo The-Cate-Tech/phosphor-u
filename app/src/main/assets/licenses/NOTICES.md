@@ -5,9 +5,9 @@ You may use, study, share and change it under the terms of the GNU General Publi
 version 3 or any later version (COPYING.txt). It comes with no warranty.
 
 The source of this app, exactly as built, is at
-https://github.com/The-Cate-Tech/phosphor under the tag of its version (android-u/).
+https://github.com/The-Cate-Tech/phosphor-u under the tag of its version.
 llama.cpp is built from its own source at the commit pinned in
-android-u/app/src/main/cpp/CMakeLists.txt; the voice and sherpa-onnx are fetched by
+app/src/main/cpp/CMakeLists.txt; the voice and sherpa-onnx are fetched by
 scripts/fetch-u-parts.sh, pinned by SHA-256. GitHub's build log for the tag shows how
 this APK was made.
 

@@ -1,27 +1,50 @@
-# Phosphor U for Android
+# Phosphor U
 
-**Phosphor on your phone itself.** Phosphor Link talks to the models on your computer;
-Phosphor U runs them on the phone, with no computer and no connection. U, as in you.
+**Local AI on your phone itself.** [Phosphor](https://github.com/The-Cate-Tech/phosphor)
+runs models on your computer, and [Phosphor Link](https://github.com/The-Cate-Tech/phosphor-link)
+reaches them from your phone. Phosphor U runs them on the phone, with no computer and no
+connection. U, as in you.
 
-GPL-3.0-or-later, like Phosphor. Copyright Dennis Godowsky. The licences of everything inside the app
-travel with it, on its Licences screen (Settings → Licences and source); [docs/LICENSING.md](../docs/LICENSING.md#the-phone-apps-0183) explains them.
+Chats, personalities, voice in and out, two engines: everything stays on the phone. The
+only connection it ever makes is a model download you tap.
 
-**Download:** [Phosphor-U.apk](https://github.com/The-Cate-Tech/phosphor/releases/latest/download/Phosphor-U.apk) (always the newest; about 340 MB, the
-voice is inside). Open the link on the phone, tap the file, allow your browser to install
-apps when Android asks. Then ⌬ Models → download Qwen3 1.7B → tap it → New chat.
+<p>
+<img src="docs/screenshots/2-chats.png" width="32%" alt="The chat list: the loaded model at the top, Models, Personalities and Settings, four chats">
+<img src="docs/screenshots/3-chat.png" width="32%" alt="A chat with the Terminal coach: the folded thought and the answer, the personality and thinking chips, the mic">
+<img src="docs/screenshots/4-models.png" width="32%" alt="Models: three on the phone, one loaded, and the download list">
+</p>
+<p>
+<img src="docs/screenshots/1-first-start.png" width="32%" alt="The first start: one tap downloads a model to begin with">
+<img src="docs/screenshots/5-personalities.png" width="32%" alt="Personalities: Assistant, Creative, Teacher, Terminal coach, Writer, Storyteller, Plain">
+<img src="docs/screenshots/6-settings.png" width="32%" alt="Settings: context, CPU threads, LiteRT-LM on the GPU or CPU, reading answers aloud">
+</p>
 
-**Where things are:**
+*The real screens, drawn from the app's code with sample data (see [Screenshots](#screenshots)).*
 
-| Path | What it does |
+| | |
 |---|---|
-| `app/src/main/cpp/u_engine.cpp` | the llama.cpp engine: the model's own chat template, thought apart from the answer, earlier turns reused |
-| `app/src/main/cpp/jni.cpp` | the bridge from Kotlin to the engine |
-| `app/src/main/cpp/test/` | the engine run on a computer against a real model |
-| `app/src/main/java/org/catetech/phosphor/u/engine/` | the two engines behind one interface: `LlamaEngine.kt`, `LiteRtEngine.kt` |
-| `.../u/voice/Voice.kt` | Whisper (listening) and Kokoro (speaking) through sherpa-onnx |
-| `.../u/data/` | chats, personalities, settings (JSON in the app's private storage), the download list |
-| `.../u/UViewModel.kt`, `.../u/ui/Screens.kt` | the app's state and screens |
-| `../scripts/fetch-u-parts.sh` | fetches the voice and sherpa-onnx, pinned by SHA-256 |
+| **Download** | **[Phosphor-U.apk](https://github.com/The-Cate-Tech/phosphor-u/releases/latest/download/Phosphor-U.apk)**, always the newest (about 340 MB: the voice is inside). Every version: [releases](https://github.com/The-Cate-Tech/phosphor-u/releases) |
+| **Needs** | Android 12 or newer, 64-bit ARM. 8 GB of RAM for 4B models; more for bigger ones |
+| **The other app** | [Phosphor Link](https://github.com/The-Cate-Tech/phosphor-link): the models on your own computer, from the phone |
+| **Licence** | GPL-3.0-or-later. Copyright Dennis Godowsky. Everything inside the app and its licence: Settings → Licences and source, and [docs/LICENSING.md](docs/LICENSING.md) |
+| **Why it's built this way** | [docs/DECISIONS.md](docs/DECISIONS.md) |
+| **What changed** | [CHANGELOG.md](CHANGELOG.md) |
+
+## Install
+
+1. Open the download link above on the phone (Wi-Fi: it's 340 MB).
+2. Tap the file when it's done. Android asks once to allow your browser (or file manager)
+   to install apps; allow it.
+3. Open Phosphor U. The first start offers a model to begin with: **Download it**. It's
+   checked when it arrives and loads itself. Then **New chat**.
+
+Updates install over the old version, keeping your chats, personalities and models:
+every release is signed with the same key. To check a download on a computer first:
+
+```bash
+curl -fsSLO https://github.com/The-Cate-Tech/phosphor-u/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+```
 
 ## What it does
 
@@ -38,17 +61,20 @@ apps when Android asks. Then ⌬ Models → download Qwen3 1.7B → tap it → N
 - **Personalities.** Assistant, Creative, Teacher, Terminal coach, Writer, Storyteller
   and Plain come with it (the same instructions as Phosphor on the computer). Make your
   own: a name, who they are and how they talk, temperature, how long an answer may be,
-  how much to think, and which voice. Tap a built-in one to make your own copy.
+  how much to think, and which voice. Tap a built-in one to make your own copy. Each chat
+  keeps its own personality and thinking level.
 - **Voice, on the phone.** Hold 🎙 and talk; let go and Whisper writes it down and sends
-  it. 🔊 reads answers out loud with Kokoro, a sentence at a time as they arrive. Both
-  are inside the APK, so they work offline from the first start.
-- **A model to start with.** The first start offers Gemma 4 E2B Heretic (3.4 GB, Apache-2.0):
-  Google's phone-sized Gemma 4 with its refusals removed by Heretic. It answers what
-  plainer models decline; that doesn't make it more accurate. One tap, checked by SHA-256,
-  and it loads itself.
+  it. 🔊 reads answers out loud with Kokoro (11 voices), a sentence at a time as they
+  arrive. Both are inside the APK, so they work offline from the first start.
+- **A model to start with.** Gemma 4 E2B Heretic (3.4 GB, Apache-2.0): Google's
+  phone-sized Gemma 4 with its refusals removed by Heretic. It answers what plainer
+  models decline; that doesn't make it more accurate. One tap, checked by SHA-256, and it
+  loads itself.
 - **Models.** Import a `.gguf` or `.litertlm` you already have, or download one from the
   short list (Qwen3 1.7B and 4B, Gemma 3 4B, Qwen2.5 1.5B for LiteRT). Downloads resume
-  if they're cut off.
+  if they're cut off; a download with a known checksum is checked before it's used.
+- **A crash** is kept on the phone and shown at the next start, with a Copy button for a
+  bug report. Nothing is sent anywhere.
 
 ## The TPU
 
@@ -61,40 +87,103 @@ opens it, LiteRT-LM is the way in, and Phosphor U already uses LiteRT-LM.
 
 Nothing you say or type leaves the phone. The app makes one kind of connection: a
 download you tap, from Hugging Face. No analytics, no crash reporting, no account, no
-Google Play services. Android's backup is off for it. Gated models (Gemma's licence) open
-their page in your browser instead: Phosphor never signs in for you.
+Google Play services (it works on GrapheneOS). Android's backup is off for it. Gated
+models (Gemma's licence) open their page in your browser instead: Phosphor U never signs
+in for you and keeps no tokens.
 
-## Phones
+## Phones and memory
 
-Android 12 or newer, 64-bit ARM. A Pixel 10 Pro Fold (16 GB) runs 4B models comfortably
-and 8B ones at 4-bit; 8 GB phones should stay at 4B or below. The context setting
-(Settings) is the other half of the memory: 4K is the default; 8K or 16K need more RAM.
+A Pixel 10 Pro Fold (16 GB) runs 4B models comfortably and 8B ones at 4-bit; 8 GB phones
+should stay at 4B or below. The context setting (Settings) is the other half of the
+memory: 4K is the default; 8K or 16K need more RAM, and the model reloads to use it.
+
+## What's where
+
+| Path | What it is |
+|---|---|
+| `app/src/main/cpp/u_engine.cpp` | the llama.cpp engine: the model's own chat template, thought apart from the answer, earlier turns reused |
+| `app/src/main/cpp/jni.cpp` | the bridge from Kotlin to the engine |
+| `app/src/main/cpp/CMakeLists.txt` | builds llama.cpp from source at a pinned commit |
+| `app/src/main/cpp/test/host-test.sh` | the engine run on a computer against a real model |
+| `app/src/main/java/org/catetech/phosphor/u/engine/` | the two engines behind one interface: `LlamaEngine.kt`, `LiteRtEngine.kt`; `ThinkSplitter.kt` |
+| `.../u/voice/Voice.kt` | Whisper (listening) and Kokoro (speaking) through sherpa-onnx |
+| `.../u/data/` | chats, personalities, settings (JSON in the app's private storage), the download list (`Catalog.kt`) |
+| `.../u/UViewModel.kt`, `.../u/ui/Screens.kt` | the app's state and screens |
+| `.../u/CrashLog.kt` | keeps the last crash on the phone for the next start |
+| `app/src/main/assets/licenses/` | the licence texts the app carries and shows |
+| `app/src/test/` | unit tests and `Screenshots.kt` |
+| `docs/screenshots/` | the README's pictures, from `scripts/screenshots.sh` |
+| `scripts/fetch-u-parts.sh` | fetches sherpa-onnx, LiteRT-LM's notices, Whisper and Kokoro, each pinned by SHA-256 |
+| `scripts/check-licences.py` | fails the build when a dependency has no licence in the app |
+| `scripts/tag-release.sh`, `scripts/release_notes.py` | making a release (below) |
+| `.github/workflows/build.yml` | tests every push; builds, signs and publishes a tagged release |
 
 ## Building
 
 Needs JDK 17, the Android SDK (platform 35) and NDK 27.2.12479018 (Gradle installs it).
 
 ```bash
+git clone https://github.com/The-Cate-Tech/phosphor-u.git
+cd phosphor-u
 scripts/fetch-u-parts.sh          # sherpa-onnx, Whisper and Kokoro, pinned by SHA-256
-cd android-u
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
 llama.cpp is fetched by CMake at the commit pinned in `app/src/main/cpp/CMakeLists.txt`
-(set `LLAMA_SRC` to a checkout to build offline). The APK is about 340 MB, nearly all of
-it the voice (Kokoro 140 MB, Whisper 100 MB).
+(set `LLAMA_SRC` to a checkout of it to build offline). The APK is about 340 MB, nearly
+all of it the voice (Kokoro 140 MB, Whisper 100 MB). `fetch-u-parts.sh` keeps what it
+downloads in `~/.cache/phosphor-u`, so a second build fetches nothing.
 
 The engine can be tested on a computer against a real model, without a phone:
 
 ```bash
-android-u/app/src/main/cpp/test/host-test.sh ~/Phosphor/models/Qwen3-1.7B-Q4_K_M.gguf
+app/src/main/cpp/test/host-test.sh ~/Phosphor/models/Qwen3-1.7B-Q4_K_M.gguf
 ```
 
-Signing: the same release key as Phosphor Link (android/README.md).
+## Screenshots
+
+`scripts/screenshots.sh` redraws `docs/screenshots/` from the real screens, on the
+computer, with no phone and no emulator: [Paparazzi](https://github.com/cashapp/paparazzi)
+runs Compose with Android's own layout library on the JVM. The sample data is in
+`app/src/test/java/org/catetech/phosphor/u/Screenshots.kt`: made-up chats and model
+files. `UViewModel` takes that state directly; no model is loaded and nothing on a phone
+is read or written.
+
+## Releases and signing
+
+Android installs an update only when it's signed with the same key as the version already
+installed. Phosphor U uses the same release key as Phosphor Link (its README has how to
+make one), kept off GitHub except as encrypted secrets: `PHOSPHOR_KEYSTORE_B64`,
+`PHOSPHOR_KEYSTORE_PASSWORD`, `PHOSPHOR_KEY_ALIAS` and `PHOSPHOR_KEY_PASSWORD`. Without
+them a tag fails loudly rather than publishing an APK signed with a throwaway key.
+
+**Making a release:** raise `versionCode` and `versionName` in `app/build.gradle.kts`,
+add a `## X.Y.Z (date): ...` entry to CHANGELOG.md, commit and push, then:
+
+```bash
+scripts/tag-release.sh
+```
+
+It checks that the CHANGELOG has the entry, that nothing is uncommitted and that main is
+pushed, then pushes the tag `vX.Y.Z`. GitHub fetches the pinned parts, runs the tests,
+checks the tag matches `versionName`, builds and signs the APK, and publishes the release
+with `Phosphor-U-X.Y.Z.apk`, `Phosphor-U.apk` and `SHA256SUMS`, its notes taken from the
+CHANGELOG entry.
+
+To sign on your own computer instead, write `keystore.properties` (in `.gitignore`;
+never commit it) with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then
+`./gradlew assembleRelease`.
+
+## History
+
+Until 0.18.5 the app lived in Phosphor's repository, as `android-u/`. It moved here with
+its whole history; the reasons are in
+[docs/DECISIONS.md](docs/DECISIONS.md#its-own-repository-0186).
 
 ## Third-party code
 
-llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx and ONNX Runtime (Apache-2.0 and
-MIT), Whisper (MIT), Kokoro (Apache-2.0) with espeak-ng's data (GPL-3.0), AndroidX,
-Jetpack Compose, Kotlin, kotlinx (Apache-2.0). The full list is in ../THIRD-PARTY.md.
+llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx (Apache-2.0) and ONNX Runtime
+(MIT), Whisper (MIT), Kokoro (Apache-2.0) with espeak-ng's data (GPL-3.0), AndroidX,
+Jetpack Compose, Kotlin, kotlinx (Apache-2.0). The full list, with what each is for and
+what the APK carries for each, is in [docs/LICENSING.md](docs/LICENSING.md).
