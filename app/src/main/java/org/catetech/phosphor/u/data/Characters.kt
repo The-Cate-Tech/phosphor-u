@@ -61,11 +61,14 @@ object Characters {
                 "just clients.\"", voice = 2, temperature = 0.9f, builtIn = true),
     )
 
+    /** A card's placeholders filled in: {{char}} is the character, {{user}} is you. */
+    fun fill(s: String, name: String) = s.replace("{{char}}", name, ignoreCase = true)
+        .replace("{{user}}", "you", ignoreCase = true).replace("<BOT>", name).replace("<USER>", "you").trim()
+
     /** The instructions that make the model the character. */
     fun prompt(c: Character, memory: String, spoken: Boolean): String = buildString {
         val n = c.name.ifBlank { "the character" }
-        fun fill(s: String) = s.replace("{{char}}", n, ignoreCase = true)
-            .replace("{{user}}", "you", ignoreCase = true).replace("<BOT>", n).replace("<USER>", "you").trim()
+        fun fill(s: String) = fill(s, n)
         append("You are $n, a character in an ongoing story with the user. Stay in character at all " +
                "times: speak and act only as $n, in the first person. Never write the user's words " +
                "or actions for them, and never step out of the story to talk as an assistant.")

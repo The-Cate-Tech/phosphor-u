@@ -80,7 +80,7 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     private var engine: ChatEngine? = null
     private val ears by lazy { Ears(app) }
     val speaker by lazy { Speaker(app) }
-    private val cancelDownloads = HashMap<String, AtomicBoolean>()
+    private val cancelDownloads = java.util.concurrent.ConcurrentHashMap<String, AtomicBoolean>()
 
     init { if (preview == null) start(app) }
 
@@ -89,6 +89,7 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         refresh()
         val s = store.settings()
         _s.update { it.copy(settings = s) }
+        speaker.speed = s.speed  // the reading speed you set, from the first answer on
         store.models().firstOrNull { it.id == s.model }?.let { load(it) }
     }
 
@@ -252,7 +253,7 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     /** A new chat with a character: their opening line is its first message. */
     fun startScene(c: Character) {
         if (_s.value.talking) endTalk()
-        val greeting = c.greeting.ifBlank { null }?.let { listOf(Msg("assistant", it)) }.orEmpty()
+        val greeting = Characters.fill(c.greeting, c.name).ifBlank { null }?.let { listOf(Msg("assistant", it)) }.orEmpty()
         val chat = Chat(id = store.newId(), title = c.name, character = c.id, thinking = "off", messages = greeting)
         if (greeting.isNotEmpty()) store.save(chat)
         _s.update { it.copy(chat = chat, screen = "chat") }
@@ -272,9 +273,16 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val bytes = runCatching {
                 cr.openInputStream(uri)!!.use { i ->
-                    val b = i.readNBytes(MAX_CARD + 1)
-                    if (b.size > MAX_CARD) throw java.io.IOException("it's bigger than a character card can be")
-                    b
+                    // read at most MAX_CARD (readNBytes would need Android 13; this app runs on 12)
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > MAX_CARD) throw java.io.IOException("it's bigger than a character card can be")
+                    }
+                    out.toByteArray()
                 }
             }.getOrElse { fail("Couldn't read that file: ${it.message}"); return@launch }
             val c = Characters.parseCard(bytes, "c" + store.newId())
@@ -369,8 +377,10 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         }
         talkReady = false
         sending = false
+        ears.beginConversation()
         _s.update { it.copy(talking = true, talkPhase = "starting", heard = "") }
-        talkJob = viewModelScope.launch(Dispatchers.Default) {
+        // IO: the microphone loop blocks its thread for as long as Talk lasts
+        talkJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 ears.warm()
                 speaker.warm()
@@ -432,12 +442,19 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         speaker.hush()
         _s.update { it.copy(listening = true) }
         viewModelScope.launch(Dispatchers.Default) {
+            val held = System.currentTimeMillis()
             val heard = try { ears.record() } catch (t: Throwable) {
                 fail("The microphone didn't work: ${t.message}")
-                ""
+                null
             }
             _s.update { it.copy(listening = false, transcribing = false) }
-            if (heard.isNotBlank()) withContext(Dispatchers.Main) { send(heard, spoken = false) }
+            when {
+                heard == null -> {}
+                heard.isNotBlank() -> withContext(Dispatchers.Main) { send(heard, spoken = false) }
+                // held a while and nothing came of it: say so, rather than do nothing
+                System.currentTimeMillis() - held > 800 ->
+                    _s.update { it.copy(notice = "I didn't catch any words. Hold the mic, talk, then let go.") }
+            }
         }
     }
 

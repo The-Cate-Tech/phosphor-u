@@ -30,6 +30,7 @@ class LiteRtEngine : ChatEngine {
     private var conv: Conversation? = null
     private var convKey = ""  // chat id, system prompt and settings the conversation was made with
     private var convLen = 0   // how many of the chat's messages it already holds
+    private var convStart = 0 // the first of the chat's messages it holds (older ones didn't fit)
     @Volatile private var stopping = false
 
     override fun load(model: ModelFile, settings: Settings, cacheDir: String): String? {
@@ -64,10 +65,12 @@ class LiteRtEngine : ChatEngine {
         val question = fit.lastOrNull()?.takeIf { it.role == "user" }
             ?: return GenResult("error", error = "Nothing to answer.")
         val before = fit.dropLast(1)
+        val start = history.size - fit.size  // where what fits begins: later when older ones drop out
         val key = "$chatId|${system.hashCode()}|${opts.temperature}|${opts.topP}"
-        // same chat, and the conversation already holds everything before the question:
-        // send only the question. Otherwise start it again from the history.
-        if (conv == null || key != convKey || convLen != history.size - 1 || before.size != history.size - 1) {
+        // same chat, the conversation holds everything before the question, and nothing has had
+        // to drop out since (a scene's first line never goes in: it starts later from the outset):
+        // send only the question. Otherwise start it again from what fits.
+        if (conv == null || key != convKey || convLen != history.size - 1 || start != convStart) {
             conv?.close()
             conv = e.createConversation(ConversationConfig(
                 systemInstruction = if (system.isNotBlank()) Contents.of(system) else null,
@@ -77,6 +80,7 @@ class LiteRtEngine : ChatEngine {
                 samplerConfig = SamplerConfig(topK = opts.topK, topP = opts.topP.toDouble(),
                                               temperature = opts.temperature.toDouble(), seed = 0)))
             convKey = key
+            convStart = start
         }
         val c = conv!!
         stopping = false

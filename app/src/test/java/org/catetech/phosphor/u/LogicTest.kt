@@ -131,5 +131,7 @@ class CatalogTest {
         val card = Characters.parseCard("""{"name":"Iris","first_mes":"Hi {{user}}, I'm {{char}}."}""".toByteArray(), "x")!!
         assertTrue(Characters.prompt(card, "", false).contains("Hi you, I'm Iris."))
         assertEquals(Characters.builtIn.size, Characters.builtIn.map { it.id }.toSet().size)
+        // a card's first line is shown in the chat as it is: no {{user}} left in it
+        assertEquals("You made it, you. I'm Iris.", Characters.fill("You made it, {{user}}. I'm {{char}}.", "Iris"))
     }
 }
