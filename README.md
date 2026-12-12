@@ -16,14 +16,19 @@ only connection it ever makes is a model download you tap.
 <p>
 <img src="docs/screenshots/1-first-start.png" width="32%" alt="The first start: one tap downloads a model to begin with">
 <img src="docs/screenshots/5-personalities.png" width="32%" alt="Personalities: Assistant, Creative, Teacher, Terminal coach, Writer, Storyteller, Plain">
-<img src="docs/screenshots/6-settings.png" width="32%" alt="Settings: context, CPU threads, LiteRT-LM on the GPU or CPU, reading answers aloud">
+<img src="docs/screenshots/6-settings.png" width="32%" alt="Settings (⚙): context, CPU threads, LiteRT-LM on the GPU or CPU, reading answers aloud">
+</p>
+<p>
+<img src="docs/screenshots/7-talk.png" width="32%" alt="Talk: hands-free, the phone speaking its answer, tap to cut in, End Talk">
+<img src="docs/screenshots/8-characters.png" width="32%" alt="Characters: Captain Mara Voss, Brother Anselm, Ruth Calloway; New character, Import a card">
+<img src="docs/screenshots/9-scene.png" width="32%" alt="A scene with Brother Anselm: his opening line, a question, his answer in character">
 </p>
 
 *The real screens, drawn from the app's code with sample data (see [Screenshots](#screenshots)).*
 
 | | |
 |---|---|
-| **Download** | **[Phosphor-U.apk](https://github.com/The-Cate-Tech/phosphor-u/releases/latest/download/Phosphor-U.apk)**, always the newest (about 340 MB: the voice is inside). Every version: [releases](https://github.com/The-Cate-Tech/phosphor-u/releases) |
+| **Download** | **[Phosphor-U.apk](https://github.com/The-Cate-Tech/phosphor-u/releases/latest/download/Phosphor-U.apk)**, always the newest (about 530 MB: the voice is inside). Every version: [releases](https://github.com/The-Cate-Tech/phosphor-u/releases) |
 | **Needs** | Android 12 or newer, 64-bit ARM. 8 GB of RAM for 4B models; more for bigger ones |
 | **The other app** | [Phosphor Link](https://github.com/The-Cate-Tech/phosphor-link): the models on your own computer, from the phone |
 | **Licence** | GPL-3.0-or-later. Copyright Dennis Godowsky. Everything inside the app and its licence: Settings → Licences and source, and [docs/LICENSING.md](docs/LICENSING.md) |
@@ -32,7 +37,7 @@ only connection it ever makes is a model download you tap.
 
 ## Install
 
-1. Open the download link above on the phone (Wi-Fi: it's 340 MB).
+1. Open the download link above on the phone (Wi-Fi: it's about 530 MB).
 2. Tap the file when it's done. Android asks once to allow your browser (or file manager)
    to install apps; allow it.
 3. Open Phosphor U. The first start offers a model to begin with: **Download it**. It's
@@ -63,9 +68,18 @@ sha256sum -c SHA256SUMS --ignore-missing
   own: a name, who they are and how they talk, temperature, how long an answer may be,
   how much to think, and which voice. Tap a built-in one to make your own copy. Each chat
   keeps its own personality and thinking level.
-- **Voice, on the phone.** Hold 🎙 and talk; let go and Whisper writes it down and sends
-  it. 🔊 reads answers out loud with Kokoro (11 voices), a sentence at a time as they
-  arrive. Both are inside the APK, so they work offline from the first start.
+- **Character mode.** Someone for the model to play, in a story with you: who they are,
+  the scene, who you play, their first line, their own voice. Three original characters
+  come with it; make your own, or import character cards from other apps (`.json`, or a
+  `.png` with the card inside). Each scene keeps a story memory the character always
+  holds to, however long the chat gets. Characters work in Talk too.
+- **Talk, hands-free.** Tap 🗣 Talk and have a conversation: you speak, pause, and the
+  answer is read back as it's written; then it listens again. Tap to cut in. The
+  microphone is off while it answers and speaks, and Talk ends when you leave the chat.
+- **Voice, on the phone.** Hold 🎙 and talk; let go and Moonshine writes it down and
+  sends it. 🔊 reads answers out loud with Kokoro (11 voices), a sentence at a time as
+  they arrive. Moonshine, Silero VAD and Kokoro are inside the APK, so they work offline
+  from the first start.
 - **A model to start with.** Gemma 4 E2B Heretic (3.4 GB, Apache-2.0): Google's
   phone-sized Gemma 4 with its refusals removed by Heretic. It answers what plainer
   models decline; that doesn't make it more accurate. One tap, checked by SHA-256, and it
@@ -106,14 +120,14 @@ memory: 4K is the default; 8K or 16K need more RAM, and the model reloads to use
 | `app/src/main/cpp/CMakeLists.txt` | builds llama.cpp from source at a pinned commit |
 | `app/src/main/cpp/test/host-test.sh` | the engine run on a computer against a real model |
 | `app/src/main/java/org/catetech/phosphor/u/engine/` | the two engines behind one interface: `LlamaEngine.kt`, `LiteRtEngine.kt`; `ThinkSplitter.kt` |
-| `.../u/voice/Voice.kt` | Whisper (listening) and Kokoro (speaking) through sherpa-onnx |
-| `.../u/data/` | chats, personalities, settings (JSON in the app's private storage), the download list (`Catalog.kt`) |
+| `.../u/voice/Voice.kt` | Moonshine and Silero VAD (listening, Talk) and Kokoro (speaking), through sherpa-onnx |
+| `.../u/data/` | chats, personalities, characters and card import (`Characters.kt`), settings (JSON in the app's private storage), the download list (`Catalog.kt`) |
 | `.../u/UViewModel.kt`, `.../u/ui/Screens.kt` | the app's state and screens |
 | `.../u/CrashLog.kt` | keeps the last crash on the phone for the next start |
 | `app/src/main/assets/licenses/` | the licence texts the app carries and shows |
 | `app/src/test/` | unit tests and `Screenshots.kt` |
 | `docs/screenshots/` | the README's pictures, from `scripts/screenshots.sh` |
-| `scripts/fetch-u-parts.sh` | fetches sherpa-onnx, LiteRT-LM's notices, Whisper and Kokoro, each pinned by SHA-256 |
+| `scripts/fetch-u-parts.sh` | fetches sherpa-onnx, LiteRT-LM's notices, Moonshine, Silero VAD and Kokoro, each pinned by SHA-256 |
 | `scripts/check-licences.py` | fails the build when a dependency has no licence in the app |
 | `scripts/tag-release.sh`, `scripts/release_notes.py` | making a release (below) |
 | `.github/workflows/build.yml` | tests every push; builds, signs and publishes a tagged release |
@@ -125,14 +139,14 @@ Needs JDK 17, the Android SDK (platform 35) and NDK 27.2.12479018 (Gradle instal
 ```bash
 git clone https://github.com/The-Cate-Tech/phosphor-u.git
 cd phosphor-u
-scripts/fetch-u-parts.sh          # sherpa-onnx, Whisper and Kokoro, pinned by SHA-256
+scripts/fetch-u-parts.sh          # sherpa-onnx, Moonshine, Silero VAD and Kokoro, pinned by SHA-256
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
 llama.cpp is fetched by CMake at the commit pinned in `app/src/main/cpp/CMakeLists.txt`
-(set `LLAMA_SRC` to a checkout of it to build offline). The APK is about 340 MB, nearly
-all of it the voice (Kokoro 140 MB, Whisper 100 MB). `fetch-u-parts.sh` keeps what it
+(set `LLAMA_SRC` to a checkout of it to build offline). The APK is about 530 MB, nearly
+all of it the voice (Moonshine 274 MB, Kokoro 152 MB). `fetch-u-parts.sh` keeps what it
 downloads in `~/.cache/phosphor-u`, so a second build fetches nothing.
 
 The engine can be tested on a computer against a real model, without a phone:
@@ -184,6 +198,6 @@ its whole history; the reasons are in
 ## Third-party code
 
 llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx (Apache-2.0) and ONNX Runtime
-(MIT), Whisper (MIT), Kokoro (Apache-2.0) with espeak-ng's data (GPL-3.0), AndroidX,
+(MIT), Moonshine (MIT), Silero VAD (MIT), Kokoro (Apache-2.0) with espeak-ng's data (GPL-3.0), AndroidX,
 Jetpack Compose, Kotlin, kotlinx (Apache-2.0). The full list, with what each is for and
 what the APK carries for each, is in [docs/LICENSING.md](docs/LICENSING.md).

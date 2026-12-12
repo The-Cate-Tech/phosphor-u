@@ -14,11 +14,25 @@ using phosphor_u::Engine;
 
 namespace {
 
+// real UTF-8 from a Java string. GetStringUTFChars hands back Java's "modified UTF-8",
+// where an emoji is two 3-byte halves: the model's tokenizer would read that as garbage.
+// String.getBytes("UTF-8") gives the standard bytes.
 std::string str(JNIEnv * env, jstring s) {
     if (!s) return "";
-    const char * c = env->GetStringUTFChars(s, nullptr);
-    std::string out(c);
-    env->ReleaseStringUTFChars(s, c);
+    jclass cls = env->GetObjectClass(s);
+    jmethodID get_bytes = env->GetMethodID(cls, "getBytes", "(Ljava/lang/String;)[B");
+    jstring enc = env->NewStringUTF("UTF-8");
+    auto bytes = (jbyteArray) env->CallObjectMethod(s, get_bytes, enc);
+    env->DeleteLocalRef(enc);
+    env->DeleteLocalRef(cls);
+    if (env->ExceptionCheck() || !bytes) {
+        env->ExceptionClear();
+        return "";
+    }
+    const jsize n = env->GetArrayLength(bytes);
+    std::string out((size_t) n, '\0');
+    if (n > 0) env->GetByteArrayRegion(bytes, 0, n, reinterpret_cast<jbyte *>(&out[0]));
+    env->DeleteLocalRef(bytes);
     return out;
 }
 
@@ -68,7 +82,7 @@ JNIEXPORT jstring JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_load(
     phosphor_u::LoadOptions o;
     o.n_ctx = n_ctx;
     o.n_threads = n_threads;
-    return env->NewStringUTF(eng(h)->load(str(env, path), o).c_str());
+    return jstr(env, eng(h)->load(str(env, path), o));
 }
 
 JNIEXPORT void JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_unload(JNIEnv *, jclass, jlong h) {
@@ -132,6 +146,9 @@ JNIEXPORT jstring JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_genera
         send(kind, std::string(kind) == "thought" ? held_thought : held_answer, t);
     });
     env->DeleteLocalRef(cls);
+    // the Kotlin side threw while a piece was handed over: let that exception surface
+    // (no other JNI call is allowed with it pending)
+    if (env->ExceptionCheck()) return nullptr;
     char buf[160];
     snprintf(buf, sizeof(buf), "%s|%d|%d|%d|%.3f|%.3f", s.stop_reason.c_str(), s.prompt_tokens,
              s.reused_tokens, s.gen_tokens, s.prompt_s, s.gen_s);

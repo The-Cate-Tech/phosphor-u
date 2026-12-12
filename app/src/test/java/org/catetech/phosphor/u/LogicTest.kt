@@ -8,6 +8,8 @@ import org.catetech.phosphor.u.data.Store
 import org.catetech.phosphor.u.engine.LlamaEngine
 import org.catetech.phosphor.u.engine.ThinkSplitter
 import org.catetech.phosphor.u.engine.fitHistory
+import org.catetech.phosphor.u.voice.Ears
+import org.catetech.phosphor.u.data.Characters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,5 +87,49 @@ class CatalogTest {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                      org.catetech.phosphor.u.data.Downloader.sha256Of(f))
         f.delete()
+    }
+
+    @Test fun nearSilenceIsNotWords() {
+        assertEquals("", Ears.clean("[BLANK_AUDIO]"))
+        assertEquals("", Ears.clean(" . "))
+        assertEquals("", Ears.clean("(wind blowing) a"))
+        assertEquals("Turn it up.", Ears.clean("Turn it up."))
+        assertEquals("ok", Ears.clean("ok"))
+    }
+
+    @Test fun characterCardsAreRead() {
+        // V2: the card in "data"
+        val v2 = """{"spec":"chara_card_v2","data":{"name":"Iris","description":"A lighthouse keeper.",
+            "personality":"Calm.","scenario":"A storm.","first_mes":"You made it, {{user}}.","mes_example":""}}"""
+        val c = Characters.parseCard(v2.toByteArray(), "x")!!
+        assertEquals("Iris", c.name)
+        assertEquals("A lighthouse keeper.\n\nCalm.", c.about)
+        assertEquals("A storm.", c.scene)
+        // V1: at the top
+        assertEquals("Bo", Characters.parseCard("""{"name":"Bo","description":"d"}""".toByteArray(), "y")!!.name)
+        // a PNG with the card in a tEXt chunk named "chara"
+        val png = java.io.ByteArrayOutputStream().apply {
+            write(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10))
+            val data = "chara".toByteArray() + byteArrayOf(0) + java.util.Base64.getEncoder().encode(v2.toByteArray())
+            write(java.nio.ByteBuffer.allocate(4).putInt(data.size).array()); write("tEXt".toByteArray())
+            write(data); write(ByteArray(4))
+            write(ByteArray(4)); write("IEND".toByteArray()); write(ByteArray(4))
+        }.toByteArray()
+        assertEquals("Iris", Characters.parseCard(png, "z")!!.name)
+        // not a card
+        assertEquals(null, Characters.parseCard("hello".toByteArray(), "n"))
+        assertEquals(null, Characters.parseCard("""{"description":"no name"}""".toByteArray(), "n"))
+    }
+
+    @Test fun theCharacterPromptHoldsTheStory() {
+        val c = Characters.builtIn.first()
+        val typed = Characters.prompt(c, "We found the log.", spoken = false)
+        assertTrue(typed.contains("You are ${c.name}"))
+        assertTrue(typed.contains("We found the log."))
+        assertTrue(typed.contains("*asterisks*"))
+        assertTrue(Characters.prompt(c, "", spoken = true).contains("no asterisks"))
+        val card = Characters.parseCard("""{"name":"Iris","first_mes":"Hi {{user}}, I'm {{char}}."}""".toByteArray(), "x")!!
+        assertTrue(Characters.prompt(card, "", false).contains("Hi you, I'm Iris."))
+        assertEquals(Characters.builtIn.size, Characters.builtIn.map { it.id }.toSet().size)
     }
 }

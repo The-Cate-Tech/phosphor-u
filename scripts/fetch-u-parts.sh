@@ -4,11 +4,12 @@
 #
 # The parts of Phosphor U too big for git, at pinned versions, checked against SHA-256
 # before they are unpacked:
-#   sherpa-onnx 1.13.8 for Android (Apache-2.0): runs Whisper and Kokoro on the phone
-#   Whisper tiny.en, int8 (MIT, OpenAI; converted by k2-fsa): listens
+#   sherpa-onnx 1.13.8 for Android (Apache-2.0): runs Moonshine, Silero VAD and Kokoro
+#   Moonshine Base English, int8 (MIT, Useful Sensors; converted by k2-fsa): listens
+#   Silero VAD (MIT, the Silero Team): hears where speech starts and stops (Talk mode)
 #   Kokoro 82M v0.19, int8 (Apache-2.0, hexgrad; converted by k2-fsa): speaks
 #   LiteRT-LM 0.16.1's licence and notices, for the APK's licences screen
-# Run once before building android-u (CI runs it too). Re-running skips what's there.
+# Run once before building (CI runs it too). Re-running skips what's there.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 app="$root/app"
@@ -31,16 +32,23 @@ aar=$(fetch "$gh/v1.13.8/sherpa-onnx-1.13.8.aar" 633c24321e06b1fe79feafa03ea16cb
 cp "$aar" "$app/libs/"
 
 voice="$app/src/main/assets/voice"
-if [ ! -f "$voice/whisper/encoder.int8.onnx" ]; then
-    w=$(fetch "$gh/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2" 2bd6cf965c8bb3e068ef9fa2191387ee63a9dfa2a4e37582a8109641c20005dd)
+# Whisper tiny.en until 0.19.0: Moonshine Base makes a third fewer mistakes and is quicker
+# on short sentences (docs/DECISIONS.md, Voice). The old folder goes so it can't ship.
+rm -rf "$voice/whisper"
+if [ ! -f "$voice/moonshine/encode.int8.onnx" ]; then
+    m=$(fetch "$gh/asr-models/sherpa-onnx-moonshine-base-en-int8.tar.bz2" 21870cecaa2e44e4e2bf63e02d1072bed183ccd10284871353bd9d24dad14e5e)
     tmp=$(mktemp -d)
-    tar xjf "$w" -C "$tmp" sherpa-onnx-whisper-tiny.en/tiny.en-encoder.int8.onnx \
-        sherpa-onnx-whisper-tiny.en/tiny.en-decoder.int8.onnx sherpa-onnx-whisper-tiny.en/tiny.en-tokens.txt
-    mkdir -p "$voice/whisper"
-    mv "$tmp/sherpa-onnx-whisper-tiny.en/tiny.en-encoder.int8.onnx" "$voice/whisper/encoder.int8.onnx"
-    mv "$tmp/sherpa-onnx-whisper-tiny.en/tiny.en-decoder.int8.onnx" "$voice/whisper/decoder.int8.onnx"
-    mv "$tmp/sherpa-onnx-whisper-tiny.en/tiny.en-tokens.txt" "$voice/whisper/tokens.txt"
+    d=sherpa-onnx-moonshine-base-en-int8
+    tar xjf "$m" -C "$tmp" $d/preprocess.onnx $d/encode.int8.onnx $d/uncached_decode.int8.onnx \
+        $d/cached_decode.int8.onnx $d/tokens.txt $d/LICENSE
+    rm -rf "$voice/moonshine"
+    mv "$tmp/$d" "$voice/moonshine"
     rm -rf "$tmp"
+fi
+if [ ! -f "$voice/vad/silero_vad.onnx" ]; then
+    v=$(fetch "$gh/asr-models/silero_vad.onnx" 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6)
+    mkdir -p "$voice/vad"
+    cp "$v" "$voice/vad/silero_vad.onnx"
 fi
 if [ ! -f "$voice/kokoro/model.int8.onnx" ]; then
     k=$(fetch "$gh/tts-models/kokoro-int8-en-v0_19.tar.bz2" c9f0dd393615805b0bab050c340834d5e684e732aec91c0e860cd30e982c08bd)
@@ -60,4 +68,4 @@ if [ ! -f "$lic/THIRD_PARTY_NOTICE.txt" ]; then
     unzip -o -q -j "$l" LICENSE THIRD_PARTY_NOTICE.txt -d "$lic"
 fi
 echo "Phosphor U's parts are in place:"
-du -sh "$app/libs" "$voice/whisper" "$voice/kokoro"
+du -sh "$app/libs" "$voice/moonshine" "$voice/vad" "$voice/kokoro"

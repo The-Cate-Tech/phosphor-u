@@ -18,4 +18,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { PhosphorTheme { App(vm) } }
     }
+
+    override fun onStop() {
+        super.onStop()
+        // folding or unfolding restarts the screen; that isn't leaving the app
+        if (!isChangingConfigurations) vm.backgrounded()
+    }
 }

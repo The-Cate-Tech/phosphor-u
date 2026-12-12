@@ -58,6 +58,23 @@ class Store(private val root: File) {
         write(File(root, "personas.json"), json.encodeToString(mine().filterNot { it.id == id }))
     }
 
+    // -- characters: the built-in ones, then yours
+    fun characters(): List<Character> = Characters.builtIn + myCharacters()
+
+    private fun myCharacters(): List<Character> = synchronized(lock) {
+        runCatching { json.decodeFromString<List<Character>>(File(root, "characters.json").readText()) }
+            .getOrDefault(emptyList())
+    }
+
+    fun saveCharacter(c: Character) = synchronized(lock) {
+        val list = myCharacters().filterNot { it.id == c.id } + c.copy(builtIn = false)
+        write(File(root, "characters.json"), json.encodeToString(list))
+    }
+
+    fun deleteCharacter(id: String) = synchronized(lock) {
+        write(File(root, "characters.json"), json.encodeToString(myCharacters().filterNot { it.id == id }))
+    }
+
     // -- models on this phone
     fun models(): List<ModelFile> = synchronized(lock) {
         modelsDir.listFiles().orEmpty().filter { it.isFile && kindOf(it.name) != null }

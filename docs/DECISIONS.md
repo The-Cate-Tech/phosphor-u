@@ -62,11 +62,11 @@ to the TPU when it opens, so Phosphor U uses LiteRT-LM already, for the GPU.
 
 ## Voice
 
-**Voice inside the APK, as asked (0.18.3).** Kokoro and Whisper tiny.en make the APK
+**Voice inside the APK, as asked (0.18.3).** Kokoro and Whisper tiny.en made the APK
 340 MB, but voice works offline from the first start, with nothing fetched later and
 nothing to go wrong on a train.
 
-**sherpa-onnx for both.** One runtime runs Whisper (listening) and Kokoro (speaking), on
+**sherpa-onnx for all of it.** One runtime runs the listening model and Kokoro (speaking), on
 the CPU, with no Google speech services: those send audio to Google, and GrapheneOS
 phones often don't have them.
 
@@ -75,6 +75,38 @@ answer is done, instead of waiting for the whole answer.
 
 **Hold to talk.** Holding the mic button makes it clear when the phone is listening, and
 the recording ends when the finger lifts. No always-on listening.
+
+**Moonshine Base instead of Whisper tiny.en (0.19.0).** Asked for: a small, open-source
+listener, quick and accurate enough for a real-time conversation. Four were measured with
+the runtime the phone uses (sherpa-onnx 1.13.8, int8, 2 threads), on 73 LibriSpeech clips:
+
+| Model | Words wrong | Time per short sentence | Size |
+|---|---|---|---|
+| Whisper tiny.en | 11.1% | 203 ms | 99 MB |
+| Whisper base.en | 10.4% | 358 ms | 154 MB |
+| Moonshine Tiny | 10.1% | 121 ms | 120 MB |
+| **Moonshine Base** | **7.5%** | **176 ms** | 274 MB |
+
+(Times are from a computer's CPU; a phone is slower, in the same order.) Moonshine Base
+makes a third fewer mistakes than what shipped and is still quicker. Whisper always reads
+30 seconds of audio, however short the sentence; Moonshine reads only what was said,
+which is what a back-and-forth is made of. Whisper's next size up was barely more
+accurate for twice the time. Moonshine is MIT (Useful Sensors), like Whisper. The cost is
+the APK: about 175 MB bigger. English only, as tiny.en was.
+
+**Talk: hands-free, half-duplex (0.19.0).** Silero VAD (MIT, 0.6 MB) hears when speech
+starts and stops; a 0.7-second pause ends your turn. The microphone is set aside while the
+model answers and while Kokoro speaks, then reopened, so the phone never hears its own
+voice and answers itself. Cutting in is a tap, not a word: talking over the phone would
+need echo cancelling good enough to tell your voice from its own, and that varies by
+phone. The call-style microphone source (echo cancelling and noise suppression, where
+the phone has them) is used anyway, for a cleaner ear. Talk stops when you leave the chat
+or the app, so the microphone is never open behind your back; folding or unfolding the
+phone isn't leaving.
+
+**The VAD on held recordings too (0.19.0).** Only the parts it hears as speech are
+written down, so a held button with nothing said, or a breath, stays empty instead of
+becoming a word or two.
 
 ## Personalities
 
@@ -90,6 +122,34 @@ your own copy, so an update can improve the built-ins without overwriting your c
 
 **Each chat keeps its personality and thinking level.** Switching in one chat doesn't
 change another.
+
+## Characters
+
+**Character mode beside personalities, not instead of them (0.19.0).** A personality is
+how an assistant talks; a character is someone in a story. Both are kept, and each chat
+is one or the other: the 🎭 chip switches. A character carries what Phosphor's character
+box on the computer does: who they are, the scene, who you play, their first line, example
+lines, plus a voice, temperature and reply length. Thinking is off by default in a scene:
+a character answers in the moment.
+
+**The first line goes in the instructions, not first in the chat (0.19.0).** It's shown as
+the scene's first message, but many models' templates (Gemma's among them) refuse a
+conversation that starts with the model speaking. So the model is told the story opened
+with that line, and the chat it reads starts with you.
+
+**Story memory, written by you (0.19.0).** On a phone, 4K of context is a few pages; a
+long scene forgets its start. The story memory sits in the instructions, so it's never
+dropped. It's yours to write rather than written by the model: a summary written by a
+small model drifts, and the person telling the story knows what matters.
+
+**Character cards import as they are (0.19.0).** Thousands of characters exist as cards
+in one open format (a JSON file, or a PNG with the JSON in a text chunk; V1, V2, V3).
+Reading those means anyone's characters work out of the box. Only the parts Phosphor U
+uses are read (name, description, personality, scenario, first message, example lines);
+nothing in a card can run, and nothing is fetched.
+
+**Original starter characters only.** The three that come with it were written for
+Phosphor U; none is anyone else's.
 
 ## Models
 

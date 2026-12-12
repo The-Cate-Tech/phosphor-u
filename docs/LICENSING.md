@@ -15,9 +15,10 @@ public domain flow into GPL-3.0, and espeak-ng's data is GPL-3.0 itself.
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) b13019 (with ggml, its common library, minja/Jinja, nlohmann/json, cpp-httplib) | MIT | running GGUF models on the phone's CPU |
 | ARM KleidiAI (through ggml) | Apache-2.0 | fast quantized maths on ARM |
 | [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) 0.16.1 for Android, with LiteRT | Apache-2.0 | running `.litertlm` models on the GPU or CPU |
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 for Android | Apache-2.0 | running Whisper and Kokoro |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 for Android | Apache-2.0 | running Moonshine, Silero VAD and Kokoro |
 | ONNX Runtime (inside sherpa-onnx) | MIT | the neural-network runtime under sherpa-onnx |
-| Whisper tiny.en (OpenAI; ONNX int8 conversion by k2-fsa) | MIT | listening |
+| Moonshine Base English (Useful Sensors; ONNX int8 conversion by k2-fsa) | MIT | listening (Whisper tiny.en until 0.19.0) |
+| Silero VAD (the Silero Team) | MIT | hearing where speech starts and stops |
 | Kokoro 82M v0.19 (hexgrad; ONNX int8 conversion by k2-fsa) | Apache-2.0 | speaking |
 | espeak-ng data (inside the Kokoro package) | GPL-3.0-or-later | turning words into sounds for Kokoro; source: https://github.com/espeak-ng/espeak-ng |
 | gson | Apache-2.0 | used by LiteRT-LM |
@@ -44,10 +45,10 @@ ask for, inside it (`app/src/main/assets/licenses/`), shown on its **Licences** 
 | The GPL text goes with the app | `COPYING.txt`, the same text as `LICENSE` |
 | Where the source is | `NOTICES.md` names this repository and the version's tag; GitHub's build log shows the APK made from it. The native code is built from llama.cpp's source at a pinned commit; the fetched parts are pinned by SHA-256 |
 | Apache-2.0: the licence, and any NOTICE file | `Apache-2.0.txt`; LiteRT-LM's `LICENSE` and its 2 MB `THIRD_PARTY_NOTICE.txt` (`litert-lm/`, taken from the pinned library itself) |
-| MIT: each copyright line with the permission notice | `MIT-and-public-domain.txt`: llama.cpp/ggml, nlohmann/json, cpp-httplib, Whisper, and subprocess.h's public-domain dedication, copied from their own files |
+| MIT: each copyright line with the permission notice | `MIT-and-public-domain.txt`: llama.cpp/ggml, nlohmann/json, cpp-httplib, Moonshine, Silero VAD, and subprocess.h's public-domain dedication, copied from their own files |
 | ONNX Runtime's own third-party notices (protobuf, abseil and more, inside sherpa-onnx) | `onnxruntime/LICENSE` and `onnxruntime/ThirdPartyNotices.txt`, from ONNX Runtime 1.28.0's release (the library inside sherpa-onnx 1.13.8 is 1.28.2, whose notices weren't published apart from it) |
 | GPL data inside the app: espeak-ng's dictionaries | covered by `COPYING.txt`; `NOTICES.md` names espeak-ng's source |
-| The voice models | Kokoro's licence is `voice/kokoro/LICENSE` in the APK; Whisper's is in the MIT file |
+| The voice models | Kokoro's licence is `voice/kokoro/LICENSE` in the APK; Moonshine's is `voice/moonshine/LICENSE` and, with Silero VAD's, in the MIT file |
 
 ## Keeping it true
 

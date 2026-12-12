@@ -36,7 +36,7 @@ class LlamaEngine : ChatEngine {
         if (h == 0L) h = LlamaNative.create()
         context = settings.context
         val err = LlamaNative.load(h, model.path, settings.context, settings.threads)
-        if (err.isNotEmpty()) return err
+        if (err.isNotEmpty()) { unload(); return err }  // nothing half-made is kept
         thinks = LlamaNative.templateThinks(h)
         return null
     }
@@ -46,7 +46,17 @@ class LlamaEngine : ChatEngine {
 
     override fun generate(chatId: String, system: String, history: List<Msg>, opts: GenOptions,
                           onPiece: (String, String) -> Unit): GenResult {
-        val fit = fitHistory(history, system, context, opts.maxTokens)
+        val first = generateFitting(system, history, opts, context, onPiece)
+        // the guess of how many tokens the chat takes was short (code, other languages):
+        // try once more holding less of the conversation, before saying it's too long
+        if (first.stop == "context" && first.genTokens == 0)
+            return generateFitting(system, history, opts, context * 3 / 5, onPiece)
+        return first
+    }
+
+    private fun generateFitting(system: String, history: List<Msg>, opts: GenOptions, budget: Int,
+                                onPiece: (String, String) -> Unit): GenResult {
+        val fit = fitHistory(history, system, budget, opts.maxTokens)
         val msgs = (if (system.isNotBlank()) listOf("system" to system) else emptyList()) +
             fit.map { it.role to it.content }
         val raw = LlamaNative.generate(h, msgs.map { it.first }.toTypedArray(),
