@@ -25,7 +25,8 @@ this APK was made.
 | LiteRT-LM 0.16.1 for Android, with LiteRT (Google) | Apache-2.0, with its third-party notices | litert-lm/LICENSE, litert-lm/THIRD_PARTY_NOTICE.txt |
 | sherpa-onnx 1.13.8 (Xiaomi Corporation and the k2-fsa authors) | Apache-2.0 | Apache-2.0.txt |
 | ONNX Runtime 1.28 (Microsoft), inside sherpa-onnx | MIT, with its third-party notices | onnxruntime/LICENSE, onnxruntime/ThirdPartyNotices.txt |
-| Whisper tiny.en model (OpenAI), converted to ONNX by k2-fsa | MIT | MIT-and-public-domain.txt |
+| Moonshine Base English model (Useful Sensors), converted to ONNX by k2-fsa | MIT | MIT-and-public-domain.txt |
+| Silero VAD model (the Silero Team) | MIT | MIT-and-public-domain.txt |
 | Kokoro 82M v0.19 model (hexgrad), converted to ONNX by k2-fsa | Apache-2.0 | ../voice/kokoro/LICENSE |
 | espeak-ng data (the espeak-ng authors), with Kokoro | GPL-3.0-or-later | COPYING.txt; source: https://github.com/espeak-ng/espeak-ng |
 | gson (Google), used by LiteRT-LM | Apache-2.0 | Apache-2.0.txt |

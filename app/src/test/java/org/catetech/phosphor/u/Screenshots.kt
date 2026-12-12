@@ -22,6 +22,7 @@ import org.catetech.phosphor.u.data.Chat
 import org.catetech.phosphor.u.data.ModelFile
 import org.catetech.phosphor.u.data.Msg
 import org.catetech.phosphor.u.data.Personas
+import org.catetech.phosphor.u.data.Characters
 import org.catetech.phosphor.u.data.Settings
 import org.catetech.phosphor.u.ui.App
 import org.catetech.phosphor.u.ui.PhosphorTheme
@@ -42,7 +43,7 @@ class Screenshots {
     private val litert = ModelFile("gemma-3n", "gemma-3n-E2B-it-int4.litertlm", "/sample/models/g3n.litertlm",
                                    "litertlm", 3_100_000_000)
     private val t = 1_765_000_000_000L
-    private val base = UState(personas = Personas.builtIn, models = listOf(gemma, qwen, litert), loaded = gemma,
+    private val base = UState(personas = Personas.builtIn, characters = Characters.builtIn, models = listOf(gemma, qwen, litert), loaded = gemma,
                               described = "Gemma 4 E2B · 4K context · CPU, 4 threads", thinks = true,
                               settings = Settings(model = gemma.id))
 
@@ -94,4 +95,23 @@ class Screenshots {
     @Test fun personalities() = shot("5-personalities", base.copy(screen = "personas"))
 
     @Test fun settings() = shot("6-settings", base.copy(screen = "settings"))
+
+    @Test fun characters() = shot("8-characters", base.copy(screen = "characters"))
+
+    @Test fun aScene() = shot("9-scene", base.copy(screen = "chat", chat = Chat("c3", "Brother Anselm: Who had the key?",
+        character = "c-anselm", thinking = "off", memory = "The manuscript is the Book of Hours.", messages = listOf(
+            Msg("assistant", Characters.builtIn[1].greeting, time = t),
+            Msg("user", "Who had the key to the scriptorium last night?", time = t + 1_000),
+            Msg("assistant", "*He turns the iron key over in his fingers.* Only two of us, my friend. " +
+                "Myself, and Brother Odo, who sleeps like the dead and snores like the living. " +
+                "Yet this morning the key was here, on its nail, and the book was not.",
+                time = t + 6_000, stats = "11.2 tok/s")))))
+
+    @Test fun talk() = shot("7-talk", base.copy(screen = "chat", talking = true, talkPhase = "speaking",
+        heard = "What's a good first command to learn?", chat = Chat("c2", "What's a good first command to learn?",
+        "coach", messages = listOf(
+            Msg("user", "What's a good first command to learn?", time = t),
+            Msg("assistant", "Start with pwd. It prints the folder you're in, changes nothing, " +
+                "and every other command makes more sense once you know where you are.",
+                time = t + 3_000, stats = "12.4 tok/s")))))
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +72,7 @@ import org.catetech.phosphor.u.Live
 import org.catetech.phosphor.u.UState
 import org.catetech.phosphor.u.UViewModel
 import org.catetech.phosphor.u.data.Catalog
+import org.catetech.phosphor.u.data.Character
 import org.catetech.phosphor.u.data.LEVELS
 import org.catetech.phosphor.u.data.Msg
 import org.catetech.phosphor.u.data.Persona
@@ -85,6 +87,7 @@ fun App(vm: UViewModel) {
             "chat" -> ChatScreen(vm, s)
             "models" -> ModelsScreen(vm, s)
             "personas" -> PersonasScreen(vm, s)
+            "characters" -> CharactersScreen(vm, s)
             "settings" -> SettingsScreen(vm, s)
             else -> ChatsScreen(vm, s)
         }
@@ -170,11 +173,13 @@ fun ChatsScreen(vm: UViewModel, s: UState) {
                 }, color = if (s.loaded != null) Modern.dim else Modern.amber, fontSize = 13.sp, maxLines = 1,
                      overflow = TextOverflow.Ellipsis)
             }
+            TextButton(onClick = { vm.go("settings") }) { Text("⚙", color = Modern.label, fontSize = 22.sp) }
         }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("⌬ Models") { vm.go("models") }
+            Chip("🎭 Characters") { vm.go("characters") }
             Chip("☺ Personalities") { vm.go("personas") }
-            Chip("⚙ Settings") { vm.go("settings") }
         }
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = Modern.edge)
@@ -190,7 +195,7 @@ fun ChatsScreen(vm: UViewModel, s: UState) {
                     detectTapGestures(onTap = { vm.open(c) }, onLongPress = { deleting = c })
                 }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(c.title, color = Modern.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(vm.persona(c.persona).name + " · " +
+                    Text((vm.character(c.character)?.let { "🎭 " + it.name } ?: vm.persona(c.persona).name) + " · " +
                          (c.messages.lastOrNull { it.role == "assistant" }?.content?.lineSequence()?.firstOrNull() ?: ""),
                          color = Modern.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -239,15 +244,24 @@ fun ChatScreen(vm: UViewModel, s: UState) {
     val ctx = LocalContext.current
     var text by remember { mutableStateOf("") }
     var personaMenu by remember { mutableStateOf(false) }
+    var memoryOpen by remember { mutableStateOf(false) }
+    val ch = vm.character(chat.character)
     var thinkMenu by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val persona = vm.persona(chat.persona)
-    val level = chat.thinking.ifBlank { persona.thinking }
+    val level = chat.thinking.ifBlank { if (ch != null) "off" else persona.thinking }
+    // the answer being written, if it belongs to this chat (it keeps going if you open another)
+    val live = s.live?.takeIf { it.chatId == chat.id }
+    val busyElsewhere = s.live != null && live == null
+    var talkAfterAsk by remember { mutableStateOf(false) }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (!ok) vm.dismissError()
+        if (!ok) vm.micRefused() else if (talkAfterAsk) vm.startTalk()
+        talkAfterAsk = false
     }
-    val count = chat.messages.size + (if (s.live != null) 1 else 0)
-    LaunchedEffect(count, s.live?.answer?.length) { if (count > 0) list.scrollToItem(count - 1) }
+    fun hasMic() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED
+    val count = chat.messages.size + (if (live != null) 1 else 0)
+    LaunchedEffect(count, live?.answer?.length) { if (count > 0) list.scrollToItem(count - 1) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(chat.title, s.loaded?.name ?: "no model loaded", back = { vm.go("chats") }) {
@@ -255,24 +269,40 @@ fun ChatScreen(vm: UViewModel, s: UState) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
                    contentPadding = PaddingValues(12.dp)) {
-            if (chat.messages.isEmpty() && s.live == null) item {
-                Text("${persona.name}, on ${s.loaded?.name ?: "no model yet"}. Everything stays on this phone." +
+            if (chat.messages.isEmpty() && live == null) item {
+                Text("${ch?.name ?: persona.name}, on ${s.loaded?.name ?: "no model yet"}. Everything stays on this phone." +
                      (if (s.loaded == null) " Load a model under ⌬ Models first." else ""), color = Modern.dim)
             }
             items(chat.messages) { m -> if (m.role == "user") YouBubble(m.content) else AiBubble(m, null) }
-            s.live?.let { live -> item { AiBubble(null, live) } }
+            live?.let { l -> item { AiBubble(null, l) } }
         }
+        // the personality and thinking chips give way first, so Talk and the speaker always fit
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                Chip("☺ ${persona.name}") { personaMenu = true }
+            Box(Modifier.weight(1f, fill = false)) {
+                Chip(if (ch != null) "🎭 ${ch.name}" else "☺ ${persona.name}", active = ch != null) { personaMenu = true }
                 DropdownMenu(personaMenu, { personaMenu = false }) {
+                    if (ch != null) {
+                        DropdownMenuItem(text = { Text("Story memory" + if (chat.memory.isBlank()) "" else " ✓") },
+                                         onClick = { memoryOpen = true; personaMenu = false })
+                        HorizontalDivider(color = Modern.edge)
+                    }
+                    Text("Characters", color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    s.characters.forEach { c ->
+                        DropdownMenuItem(text = { Text("🎭 " + c.name) }, onClick = { vm.setCharacter(c.id); personaMenu = false })
+                    }
+                    HorizontalDivider(color = Modern.edge)
+                    Text("Personalities", color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     s.personas.forEach { p ->
-                        DropdownMenuItem(text = { Text(p.name) }, onClick = { vm.setPersona(p.id); personaMenu = false })
+                        DropdownMenuItem(text = { Text(p.name) }, onClick = {
+                            vm.setCharacter(""); vm.setPersona(p.id); personaMenu = false
+                        })
                     }
                 }
             }
+            if (memoryOpen && ch != null) MemoryDialog(ch.name, chat.memory,
+                onSave = { vm.setMemory(it); memoryOpen = false }, onClose = { memoryOpen = false })
             Spacer(Modifier.width(8.dp))
-            Box {
+            Box(Modifier.weight(1f, fill = false)) {
                 Chip("Thinking: " + if (s.thinks) level.replaceFirstChar { it.uppercase() } else "n/a",
                      enabled = s.thinks) { thinkMenu = true }
                 DropdownMenu(thinkMenu, { thinkMenu = false }) {
@@ -285,14 +315,24 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                          modifier = Modifier.padding(12.dp).widthIn(max = 260.dp))
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.01f))
+            Spacer(Modifier.width(8.dp))
+            Chip("🗣 Talk", active = s.talking, enabled = s.loaded != null && !busyElsewhere) {
+                when {
+                    s.talking -> vm.endTalk()
+                    hasMic() -> vm.startTalk()
+                    else -> { talkAfterAsk = true; mic.launch(Manifest.permission.RECORD_AUDIO) }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
             Chip(if (s.settings.speak) "🔊" else "🔇", active = s.settings.speak) {
                 if (s.settings.speak) vm.speaker.hush()
                 vm.saveSettings(s.settings.copy(speak = !s.settings.speak))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
-            // hold to talk: Whisper listens while the button is held
+        if (s.talking) TalkPanel(vm, s)
+        else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
+            // hold to talk: Moonshine listens while the button is held
             val listening = s.listening
             Text(if (listening) "●" else "🎙", fontSize = 20.sp, color = if (listening) Modern.red else Modern.text,
                  modifier = Modifier.padding(bottom = 6.dp).clip(CircleShape)
@@ -300,8 +340,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                      .border(1.dp, if (listening) Modern.red else Modern.edge, CircleShape)
                      .pointerInput(s.live == null) {
                          detectTapGestures(onPress = {
-                             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
-                                 != PackageManager.PERMISSION_GRANTED) {
+                             if (!hasMic()) {
                                  mic.launch(Manifest.permission.RECORD_AUDIO)
                                  return@detectTapGestures
                              }
@@ -315,18 +354,71 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                 placeholder = { Text(when {
                     s.listening -> "Listening… let go to send"
                     s.transcribing -> "Writing down what you said…"
+                    busyElsewhere -> "Answering in another chat…"
                     else -> "Message"
                 }, color = Modern.dim) }, shape = RoundedCornerShape(20.dp))
             Spacer(Modifier.width(8.dp))
-            if (s.live != null) {
+            if (live != null) {
                 Button(onClick = vm::stop, shape = CircleShape, colors = ButtonDefaults.buttonColors(
                     containerColor = Modern.face, contentColor = Modern.red)) { Text("■") }
             } else {
                 Button(onClick = { vm.send(text); text = "" }, shape = CircleShape,
-                       enabled = text.isNotBlank() && s.loaded != null && s.loading == null) { Text("↑") }
+                       enabled = text.isNotBlank() && s.loaded != null && s.loading == null && s.live == null) { Text("↑") }
             }
         }
     }
+}
+
+/** Talk, hands-free: one big button that shows what the phone is doing. Tap it while the
+ *  model answers or speaks to cut in; End goes back to typing. */
+@Composable
+private fun TalkPanel(vm: UViewModel, s: UState) {
+    val (word, hint, ring) = when (s.talkPhase) {
+        "starting" -> Triple("Getting ready", "loading the voice", Modern.dim)
+        "hearing" -> Triple("Hearing you", "pause when you're done", Modern.accent)
+        "thinking" -> Triple("Thinking", "tap to stop", Modern.amber)
+        "speaking" -> Triple("Speaking", "tap to cut in", Modern.green)
+        else -> Triple("Listening", "just talk", Modern.label)
+    }
+    val canCut = s.talkPhase == "thinking" || s.talkPhase == "speaking"
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+           horizontalAlignment = Alignment.CenterHorizontally) {
+        if (s.heard.isNotBlank()) Text("You: " + s.heard, color = Modern.dim, fontSize = 13.sp, maxLines = 2,
+                                       overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
+        Box(Modifier.size(120.dp).clip(CircleShape).background(Modern.face)
+                .border(3.dp, ring, CircleShape).clickable(enabled = canCut) { vm.interrupt() },
+            contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(word, color = Modern.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(hint, color = Modern.dim, fontSize = 11.sp)
+            }
+        }
+        TextButton(onClick = vm::endTalk, modifier = Modifier.padding(top = 6.dp)) {
+            Text("End Talk", color = Modern.red)
+        }
+        Text("On this phone only. The microphone is off while it answers and speaks.",
+             color = Modern.disabled, fontSize = 11.sp)
+    }
+}
+
+/** Character mode's story memory: what the character keeps to, however long the chat gets
+ *  (the oldest messages fall out of a phone's small context; this never does). */
+@Composable
+private fun MemoryDialog(name: String, memory: String, onSave: (String) -> Unit, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(memory) }
+    AlertDialog(onDismissRequest = onClose, containerColor = Modern.face,
+        title = { Text("Story memory") },
+        text = { Column {
+            Text("What $name should always remember: names, what happened, promises, where you " +
+                 "are. It stays with the story when early messages no longer fit.",
+                 color = Modern.dim, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(text, { text = it }, minLines = 5, maxLines = 12, colors = fieldColors(),
+                              modifier = Modifier.fillMaxWidth(),
+                              placeholder = { Text("e.g. We found the captain's log. Jonas is hiding something.", color = Modern.dim) })
+        } },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
 }
 
 @Composable
@@ -527,6 +619,111 @@ private fun PersonaEditor(p: Persona, onSave: (Persona) -> Unit, onDelete: (() -
         })
 }
 
+// ---------------------------------------------------------------- characters
+
+@Composable
+fun CharactersScreen(vm: UViewModel, s: UState) {
+    var open by remember { mutableStateOf<Character?>(null) }
+    var editing by remember { mutableStateOf<Character?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) vm.importCard(uri)
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Characters", "someone for the model to play, in a story with you", back = { vm.go("chats") })
+        LazyColumn(Modifier.weight(1f)) {
+            items(s.characters.distinctBy { it.id }, key = { it.id }) { c ->
+                Column(Modifier.fillMaxWidth().clickable { open = c }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("🎭 " + c.name + if (c.builtIn) "" else "  ·  yours", color = Modern.text, fontSize = 16.sp)
+                    Text(c.scene.ifBlank { c.about }.ifBlank { "No scene yet." }, color = Modern.dim, fontSize = 13.sp,
+                         maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                HorizontalDivider(color = Modern.edge.copy(alpha = 0.5f))
+            }
+            item {
+                Text("Import a character card from another app: its .json, or the .png with the card " +
+                     "inside. It's copied into Phosphor U and stays on this phone.",
+                     color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { editing = Character(id = "c" + System.currentTimeMillis().toString(36), name = "") },
+                   modifier = Modifier.weight(1f)) { Text("New character") }
+            Button(onClick = { pick.launch(arrayOf("application/json", "image/png", "text/plain")) },
+                   modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(
+                       containerColor = Modern.face, contentColor = Modern.text)) { Text("Import a card") }
+        }
+    }
+    open?.let { c ->
+        AlertDialog(onDismissRequest = { open = null }, containerColor = Modern.face,
+            title = { Text(c.name) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (c.scene.isNotBlank()) Text(c.scene, color = Modern.label, fontSize = 14.sp)
+                if (c.you.isNotBlank()) Text("You play " + c.you, color = Modern.dim, fontSize = 13.sp,
+                                             modifier = Modifier.padding(top = 8.dp))
+                if (c.about.isNotBlank()) Text(c.about, color = Modern.dim, fontSize = 13.sp,
+                                               modifier = Modifier.padding(top = 8.dp))
+            } },
+            confirmButton = { TextButton(onClick = { vm.startScene(c); open = null }) { Text("Start a scene") } },
+            dismissButton = { Row {
+                if (!c.builtIn) TextButton(onClick = { vm.deleteCharacter(c.id); open = null }) {
+                    Text("Delete", color = Modern.red)
+                }
+                TextButton(onClick = { editing = c; open = null }) { Text(if (c.builtIn) "Copy" else "Edit") }
+            } })
+    }
+    editing?.let { c -> CharacterEditor(c, onSave = { vm.saveCharacter(it); editing = null }, onClose = { editing = null }) }
+}
+
+@Composable
+private fun CharacterEditor(c: Character, onSave: (Character) -> Unit, onClose: () -> Unit) {
+    // a built-in one is saved as your own copy, so the original stays
+    var name by remember { mutableStateOf(if (c.builtIn) "${c.name} (mine)" else c.name) }
+    var about by remember { mutableStateOf(c.about) }
+    var scene by remember { mutableStateOf(c.scene) }
+    var you by remember { mutableStateOf(c.you) }
+    var greeting by remember { mutableStateOf(c.greeting) }
+    var examples by remember { mutableStateOf(c.examples) }
+    var temp by remember { mutableStateOf(c.temperature) }
+    var length by remember { mutableStateOf(c.maxTokens.toFloat()) }
+    var voice by remember { mutableStateOf(c.voice) }
+    var voiceMenu by remember { mutableStateOf(false) }
+    @Composable fun field(label: String, value: String, set: (String) -> Unit, lines: Int = 3) {
+        OutlinedTextField(value, set, label = { Text(label) }, minLines = lines, maxLines = 10, colors = fieldColors(),
+                          modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+    }
+    AlertDialog(onDismissRequest = onClose, containerColor = Modern.face,
+        title = { Text(if (c.name.isBlank()) "New character" else if (c.builtIn) "Copy ${c.name}" else c.name) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, colors = fieldColors(),
+                              modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            field("Who they are, how they talk", about, { about = it }, 4)
+            field("The scene: the world, and where it starts", scene, { scene = it })
+            field("Who you play", you, { you = it }, 2)
+            field("Their first line", greeting, { greeting = it }, 2)
+            field("How they talk (a few example lines)", examples, { examples = it }, 2)
+            Text("Temperature ${"%.1f".format(temp)}: higher is wilder", color = Modern.dim, fontSize = 12.sp)
+            Slider(temp, { temp = (it * 10).toInt() / 10f }, valueRange = 0.3f..1.5f)
+            Text("Longest reply: ${length.toInt()} tokens", color = Modern.dim, fontSize = 12.sp)
+            Slider(length, { length = (it / 100).toInt() * 100f }, valueRange = 200f..2000f)
+            Text("Voice", color = Modern.dim, fontSize = 12.sp)
+            Box {
+                Chip(VOICES.getOrElse(voice) { VOICES[0] }) { voiceMenu = true }
+                DropdownMenu(voiceMenu, { voiceMenu = false }) {
+                    VOICES.forEachIndexed { i, v -> DropdownMenuItem(text = { Text(v) }, onClick = { voice = i; voiceMenu = false }) }
+                }
+            }
+        } },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                onSave(c.copy(id = if (c.builtIn) "c" + System.currentTimeMillis().toString(36) else c.id,
+                              name = name.trim(), about = about.trim(), scene = scene.trim(), you = you.trim(),
+                              greeting = greeting.trim(), examples = examples.trim(), temperature = temp,
+                              maxTokens = length.toInt(), voice = voice, builtIn = false))
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+}
+
 // ---------------------------------------------------------------- settings
 
 @Composable
@@ -573,7 +770,7 @@ fun SettingsScreen(vm: UViewModel, s: UState) {
             var licences by remember { mutableStateOf(false) }
             Text("Phosphor U ${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} by Cate-Tech · free software, " +
                  "GPL-3.0-or-later. Built on llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx (Apache-2.0), " +
-                 "Whisper (MIT) and Kokoro (Apache-2.0). Nothing you say or type leaves this phone.",
+                 "Moonshine (MIT), Silero VAD (MIT) and Kokoro (Apache-2.0). Nothing you say or type leaves this phone.",
                  color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
             TextButton(onClick = { licences = true }) { Text("Licences and source") }
             if (licences) LicencesScreen { licences = false }

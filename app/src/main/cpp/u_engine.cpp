@@ -250,6 +250,9 @@ Stats Engine::generate(const std::vector<Message> & messages, const GenOptions &
         batch.clear();
         batch.add(tok, pos, 0, true);
         if (llama_process(ctx_, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
+            // what the context holds is uncertain now: read the whole chat next turn
+            llama_memory_clear(mem, true);
+            cached_.clear();
             st.stop_reason = "error";
             break;
         }

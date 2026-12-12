@@ -26,6 +26,8 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val id: String, val title: String = "New chat", val persona: String = "assistant",
     val thinking: String = "", val messages: List<Msg> = emptyList(),
     val updated: Long = System.currentTimeMillis(),
+    val character: String = "",  // character mode: the Character.id the model plays ("" for a personality)
+    val memory: String = "",     // character mode: the story so far, as you want it kept
 )
 
 /** A model file on this phone. kind: "gguf" (llama.cpp) or "litertlm" (LiteRT-LM). */

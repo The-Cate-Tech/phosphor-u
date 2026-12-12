@@ -87,6 +87,10 @@ object Downloader {
                     }
                 }
             }
+            // a connection that ends early without an error mustn't become a model: keep the
+            // part, so the next tap resumes it
+            if (total > 0 && part.length() != total)
+                throw IOException("the connection ended early (${part.length()} of $total bytes); tap Download to resume")
             break
         }
         if (sha256 != null) {  // a broken or swapped download never becomes a model

@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.catetech.phosphor.u.data.CatalogEntry
+import org.catetech.phosphor.u.data.Character
+import org.catetech.phosphor.u.data.Characters
 import org.catetech.phosphor.u.data.Chat
 import org.catetech.phosphor.u.data.Downloader
 import org.catetech.phosphor.u.data.ModelFile
@@ -26,21 +28,24 @@ import org.catetech.phosphor.u.engine.ChatEngine
 import org.catetech.phosphor.u.engine.GenOptions
 import org.catetech.phosphor.u.engine.LiteRtEngine
 import org.catetech.phosphor.u.engine.LlamaEngine
-import org.catetech.phosphor.u.voice.Listener
+import org.catetech.phosphor.u.voice.Ears
 import org.catetech.phosphor.u.voice.Speaker
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The answer being written now. */
-data class Live(val thought: String = "", val answer: String = "", val status: String = "")
+/** The answer being written now, and the chat it belongs to: you can open another chat
+ *  while it's written, and it lands in its own. */
+data class Live(val chatId: String = "", val thought: String = "", val answer: String = "",
+                val status: String = "")
 
 data class UState(
-    val screen: String = "chats",          // chats, chat, models, personas, settings
+    val screen: String = "chats",          // chats, chat, models, personas, characters, settings
     val chats: List<Chat> = emptyList(),
     val chat: Chat? = null,
     val live: Live? = null,
     val personas: List<Persona> = emptyList(),
+    val characters: List<Character> = emptyList(),
     val models: List<ModelFile> = emptyList(),
     val loaded: ModelFile? = null,
     val loading: String? = null,           // the model being loaded
@@ -51,6 +56,9 @@ data class UState(
     val importing: String? = null,
     val listening: Boolean = false,
     val transcribing: Boolean = false,
+    val talking: Boolean = false,          // Talk: hands-free, back and forth by voice
+    val talkPhase: String = "",            // starting, listening, hearing, thinking, speaking
+    val heard: String = "",                // the last thing Talk heard you say
     val notice: String? = null,
     val error: String? = null,
     val lastCrash: String? = null,         // what went wrong the last time the app stopped
@@ -70,7 +78,7 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "phosphor-u-engine") }
     private val engineDispatcher = worker.asCoroutineDispatcher()
     private var engine: ChatEngine? = null
-    private val listener by lazy { Listener(app) }
+    private val ears by lazy { Ears(app) }
     val speaker by lazy { Speaker(app) }
     private val cancelDownloads = HashMap<String, AtomicBoolean>()
 
@@ -85,10 +93,14 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     }
 
     private fun refresh() = _s.update {
-        it.copy(chats = store.chats(), personas = store.personas(), models = store.models())
+        it.copy(chats = store.chats(), personas = store.personas(), characters = store.characters(),
+                models = store.models())
     }
 
-    fun go(screen: String) = _s.update { it.copy(screen = screen) }
+    fun go(screen: String) {
+        if (screen != "chat" && _s.value.talking) endTalk()  // Talk belongs to the chat on screen
+        _s.update { it.copy(screen = screen) }
+    }
     fun dismissError() = _s.update { it.copy(error = null) }
     fun dismissCrash() = _s.update { it.copy(lastCrash = null) }
     fun dismissNotice() = _s.update { it.copy(notice = null) }
@@ -101,13 +113,14 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         viewModelScope.launch {
             val err = withContext(engineDispatcher) {
                 engine?.unload()
+                engine = null
                 val e: ChatEngine = if (m.kind == "gguf") LlamaEngine() else LiteRtEngine()
-                engine = e
-                try { e.load(m, _s.value.settings, getApplication<Application>().cacheDir.absolutePath) }
-                catch (t: Throwable) { t.message ?: t.toString() }
+                val why = try { e.load(m, _s.value.settings, getApplication<Application>().cacheDir.absolutePath) }
+                          catch (t: Throwable) { t.message ?: t.toString() }
+                if (why == null) engine = e else runCatching { e.unload() }  // nothing half-loaded is kept
+                why
             }
             if (err != null) {
-                engine = null
                 _s.update { it.copy(loading = null, loaded = null, described = "") }
                 fail("${m.name} didn't load: $err")
                 return@launch
@@ -125,9 +138,18 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     }
 
     fun deleteModel(m: ModelFile) {
-        if (_s.value.loaded?.id == m.id) unload()
-        viewModelScope.launch(Dispatchers.IO) {
-            File(m.path).delete()
+        val loadedNow = _s.value.loaded?.id == m.id
+        if (loadedNow && _s.value.live != null) {
+            fail("${m.name} is answering right now. Stop the answer first, then delete it.")
+            return
+        }
+        viewModelScope.launch {
+            if (loadedNow) {  // unloaded first, then deleted: one after the other
+                if (_s.value.talking) endTalk()
+                withContext(engineDispatcher) { engine?.unload(); engine = null }
+                _s.update { it.copy(loaded = null, described = "", thinks = false) }
+            }
+            withContext(Dispatchers.IO) { File(m.path).delete() }
             refresh()
         }
     }
@@ -149,7 +171,7 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
             val part = File(dest.parentFile, dest.name + ".part")
             try {
                 cr.openInputStream(uri)!!.use { i -> part.outputStream().use { i.copyTo(it, 1 shl 20) } }
-                part.renameTo(dest)
+                if (!part.renameTo(dest)) throw java.io.IOException("couldn't finish writing it")
                 _s.update { it.copy(notice = "$name is on the phone now. Tap it to load.") }
             } catch (t: Throwable) {
                 part.delete()
@@ -191,12 +213,23 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     // ------------------------------------------------------------ chats
     fun newChat(persona: String = _s.value.chat?.persona ?: "assistant") {
         val c = Chat(id = store.newId(), persona = persona)
-        _s.update { it.copy(chat = c, screen = "chat", live = null) }
+        if (_s.value.talking) endTalk()
+        _s.update { it.copy(chat = c, screen = "chat") }
     }
 
-    fun open(c: Chat) = _s.update { it.copy(chat = c, screen = "chat", live = null) }
+    fun open(c: Chat) {
+        if (_s.value.talking && _s.value.chat?.id != c.id) endTalk()
+        // the chat as it's stored now: an answer may have landed in it since the list was read
+        val fresh = if (_s.value.live?.chatId == c.id) c else (store.chat(c.id) ?: c)
+        _s.update { it.copy(chat = fresh, screen = "chat") }
+    }
 
     fun deleteChat(c: Chat) {
+        if (_s.value.live?.chatId == c.id) {
+            fail("That chat is being answered right now. Stop the answer first.")
+            return
+        }
+        if (_s.value.talking && _s.value.chat?.id == c.id) endTalk()
         store.delete(c)
         if (_s.value.chat?.id == c.id) _s.update { it.copy(chat = null, screen = "chats") }
         refresh()
@@ -213,8 +246,51 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
     }
 
     fun persona(id: String): Persona = _s.value.personas.firstOrNull { it.id == id } ?: _s.value.personas.first()
+    fun character(id: String): Character? = if (id.isBlank()) null else _s.value.characters.firstOrNull { it.id == id }
 
-    fun send(text: String) {
+    // ------------------------------------------------------------ character mode
+    /** A new chat with a character: their opening line is its first message. */
+    fun startScene(c: Character) {
+        if (_s.value.talking) endTalk()
+        val greeting = c.greeting.ifBlank { null }?.let { listOf(Msg("assistant", it)) }.orEmpty()
+        val chat = Chat(id = store.newId(), title = c.name, character = c.id, thinking = "off", messages = greeting)
+        if (greeting.isNotEmpty()) store.save(chat)
+        _s.update { it.copy(chat = chat, screen = "chat") }
+        refresh()
+    }
+
+    /** Switch this chat to another character, or back to a personality ("" ). */
+    fun setCharacter(id: String) = updateChat { it.copy(character = id) }
+    fun setMemory(text: String) = updateChat { it.copy(memory = text.trim()) }
+
+    fun saveCharacter(c: Character) { store.saveCharacter(c); refresh() }
+    fun deleteCharacter(id: String) { store.deleteCharacter(id); refresh() }
+
+    /** A character card from another app (.json, or a .png with the card inside). */
+    fun importCard(uri: Uri) {
+        val cr = getApplication<Application>().contentResolver
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = runCatching {
+                cr.openInputStream(uri)!!.use { i ->
+                    val b = i.readNBytes(MAX_CARD + 1)
+                    if (b.size > MAX_CARD) throw java.io.IOException("it's bigger than a character card can be")
+                    b
+                }
+            }.getOrElse { fail("Couldn't read that file: ${it.message}"); return@launch }
+            val c = Characters.parseCard(bytes, "c" + store.newId())
+            if (c == null) {
+                fail("That isn't a character card Phosphor U can read. It takes the usual card files: " +
+                     ".json, or a .png with the card inside (V1, V2 or V3).")
+                return@launch
+            }
+            store.saveCharacter(c)
+            refresh()
+            _s.update { it.copy(notice = "${c.name} is in your characters.") }
+        }
+    }
+
+    /** True when the answer was just sent from this phone by voice, so it's read back. */
+    fun send(text: String, spoken: Boolean = false) {
         val q = text.trim()
         val c = _s.value.chat ?: return
         if (q.isEmpty() || _s.value.live != null) return
@@ -225,31 +301,42 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         }
         speaker.hush()
         val p = persona(c.persona)
-        val level = c.thinking.ifBlank { p.thinking }
+        val ch = character(c.character)
+        val speakingNow = _s.value.settings.speak || spoken || _s.value.talking
+        // character mode: the character's instructions and dials; otherwise the personality's
+        val system = if (ch != null) Characters.prompt(ch, c.memory, speakingNow) else p.prompt
+        val temperature = ch?.temperature ?: p.temperature
+        val maxTokens = ch?.maxTokens ?: p.maxTokens
+        val voice = ch?.voice ?: p.voice
+        val level = c.thinking.ifBlank { if (ch != null) "off" else p.thinking }
         val asked = c.copy(messages = c.messages + Msg("user", q),
-                           title = if (c.messages.isEmpty()) titleFrom(q) else c.title,
+                           title = when {
+                               ch != null && c.messages.none { it.role == "user" } -> "${ch.name}: ${titleFrom(q)}"
+                               c.messages.isEmpty() -> titleFrom(q)
+                               else -> c.title
+                           },
                            updated = System.currentTimeMillis())
         store.save(asked)
-        _s.update { it.copy(chat = asked, live = Live(status = "reading…")) }
-        val speak = _s.value.settings.speak
+        _s.update { it.copy(chat = asked, live = Live(chatId = asked.id, status = "reading…")) }
+        val speak = speakingNow
         viewModelScope.launch {
             val thought = StringBuilder()
             val answer = StringBuilder()
             val result = withContext(engineDispatcher) {
                 try {
-                    e.generate(asked.id, p.prompt, asked.messages,
-                        GenOptions(p.temperature, p.topP, 40, p.maxTokens, level)) { kind, piece ->
+                    e.generate(asked.id, system, asked.messages,
+                        GenOptions(temperature, p.topP, 40, maxTokens, level)) { kind, piece ->
                         if (kind == "thought") thought.append(piece) else {
                             answer.append(piece)
-                            if (speak) speaker.feed(piece, p.voice)
+                            if (speak) speaker.feed(piece, voice)
                         }
-                        _s.update { s -> s.copy(live = Live(thought.toString(), answer.toString())) }
+                        _s.update { s -> s.copy(live = Live(asked.id, thought.toString(), answer.toString())) }
                     }
                 } catch (t: Throwable) {
                     org.catetech.phosphor.u.engine.GenResult("error", error = t.message ?: t.toString())
                 }
             }
-            if (speak) speaker.finish(p.voice)
+            if (speak) speaker.finish(voice)
             val stopped = result.stop == "stopped"
             val reply = Msg("assistant", answer.toString().trim(), thought.toString().trim(),
                             stats = result.summary(), stopped = stopped)
@@ -257,6 +344,7 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
                 asked.copy(messages = asked.messages + reply, updated = System.currentTimeMillis()) else asked
             store.save(done)
             _s.update { it.copy(chat = if (it.chat?.id == done.id) done else it.chat, live = null) }
+            if (stopped) speaker.hush()
             if (result.error.isNotEmpty()) fail(result.error)
             refresh()
         }
@@ -267,24 +355,98 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         speaker.hush()
     }
 
+    // ------------------------------------------------------------ Talk
+    /** Talk: hands-free. The phone listens; when you pause, what you said is sent; the
+     *  answer is read out loud; then it listens again. The microphone is set aside while
+     *  the model answers and while the phone speaks, so it never hears itself. */
+    fun startTalk() {
+        val s = _s.value
+        // a Talk just ended may still be closing its microphone (a window, 32 ms): never two
+        if (s.talking || s.listening || s.chat == null || talkJob?.isActive == true) return
+        if (s.loaded == null || engine == null) {
+            fail("No model is loaded. Pick one under Models, then Talk.")
+            return
+        }
+        talkReady = false
+        sending = false
+        _s.update { it.copy(talking = true, talkPhase = "starting", heard = "") }
+        talkJob = viewModelScope.launch(Dispatchers.Default) {
+            try {
+                ears.warm()
+                speaker.warm()
+                talkReady = true
+                ears.converse(
+                    paused = { sending || _s.value.live != null || speaker.busy() },
+                    onSpeech = { now -> _s.update { it.copy(talkPhase = if (now) "hearing" else phase(it)) } },
+                    onHeard = { said ->
+                        sending = true  // the mic is set aside from this moment, not from when the model starts
+                        _s.update { it.copy(heard = said, talkPhase = "thinking") }
+                        viewModelScope.launch(Dispatchers.Main) {
+                            try { if (_s.value.talking) send(said, spoken = true) } finally { sending = false }
+                        }
+                    })
+            } catch (t: Throwable) {
+                fail("Talk stopped: ${t.message ?: t}")
+            } finally {
+                talkReady = false
+                sending = false
+                _s.update { it.copy(talking = false, talkPhase = "", heard = "") }
+            }
+        }
+        // what the screen shows follows the answer and the voice
+        viewModelScope.launch {
+            while (_s.value.talking) {
+                _s.update { if (it.talking && it.talkPhase != "hearing") it.copy(talkPhase = phase(it)) else it }
+                kotlinx.coroutines.delay(150)
+            }
+        }
+    }
+
+    private fun phase(s: UState) = when {
+        !s.talking -> ""
+        !talkReady -> "starting"
+        sending || (s.live != null && s.live.answer.isEmpty()) -> "thinking"
+        s.live != null || speaker.busy() -> "speaking"
+        else -> "listening"
+    }
+    private var talkJob: kotlinx.coroutines.Job? = null
+    @Volatile private var talkReady = false  // both voice models loaded
+    @Volatile private var sending = false    // heard, and on its way to the model
+
+    /** In Talk, a tap while it answers or speaks: stop it, and listen. */
+    fun interrupt() {
+        if (_s.value.live != null) engine?.stop()
+        speaker.hush()
+    }
+
+    fun endTalk() {
+        ears.endConversation()
+        speaker.hush()
+        if (_s.value.live != null) engine?.stop()
+        _s.update { it.copy(talking = false, talkPhase = "", heard = "") }
+    }
+
     // ------------------------------------------------------------ voice
     fun listen() {
-        if (_s.value.listening || _s.value.live != null) return
+        if (_s.value.listening || _s.value.talking || _s.value.live != null) return
         speaker.hush()
         _s.update { it.copy(listening = true) }
         viewModelScope.launch(Dispatchers.Default) {
-            val heard = try { listener.record() } catch (t: Throwable) {
+            val heard = try { ears.record() } catch (t: Throwable) {
                 fail("The microphone didn't work: ${t.message}")
                 ""
             }
             _s.update { it.copy(listening = false, transcribing = false) }
-            if (heard.isNotBlank()) withContext(Dispatchers.Main) { send(heard) }
+            if (heard.isNotBlank()) withContext(Dispatchers.Main) { send(heard, spoken = false) }
         }
     }
 
+    fun micRefused() = fail("Phosphor U needs the microphone to listen. You can allow it in " +
+        "Android's settings for the app; everything you say stays on this phone.")
+
     fun stopListening() {
         _s.update { it.copy(transcribing = it.listening) }
-        listener.stop()
+        ears.stop()
     }
 
     // ------------------------------------------------------------ personalities, settings
@@ -304,15 +466,21 @@ class UViewModel(app: Application, preview: UState?) : AndroidViewModel(app) {
         _s.update { it.copy(settings = s) }
     }
 
+    /** The app went to the background: the microphone is never kept open behind your back. */
+    fun backgrounded() { if (_s.value.talking) endTalk() }
+
     override fun onCleared() {
+        ears.endConversation()
         engine?.stop()
         worker.execute { engine?.unload() }
         worker.shutdown()
-        listener.release()
+        ears.release()
         speaker.release()
     }
 
     companion object {
+        const val MAX_CARD = 32 shl 20  // a card PNG is an image; 32 MB is far past any real one
+
         fun titleFrom(text: String): String {
             val line = text.lineSequence().first().trim()
             return if (line.length <= 40) line else line.take(40).substringBeforeLast(' ') + "…"

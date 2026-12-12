@@ -31,8 +31,8 @@ android {
         applicationId = "org.catetech.phosphor.u"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1806  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
-        versionName = "0.18.6"
+        versionCode = 1900  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
+        versionName = "0.19.0"
         ndk { abiFilters += "arm64-v8a" }  // phones; the voice and engines ship arm64 only
         externalNativeBuild {
             cmake {
@@ -95,7 +95,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     // the second engine: Google's LiteRT-LM (Apache-2.0), .litertlm models on CPU or GPU
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
-    // Whisper and Kokoro on the phone: sherpa-onnx (Apache-2.0), fetched by
+    // Moonshine, Silero VAD and Kokoro on the phone: sherpa-onnx (Apache-2.0), fetched by
     // scripts/fetch-u-parts.sh
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
 
