@@ -20,6 +20,14 @@ Phosphor's repository; those entries are the app's parts of Phosphor's changelog
 - **Characters talk, too**: Talk works in a scene, in the character's own voice, and a
   character being read aloud is asked to leave out stage directions.
 - Settings moved to ⚙ at the top of the main screen, to make room.
+- **Talk keeps the screen on** while it lasts. The screen timing out used to end it.
+- In a scene, **＋ starts a new scene with the same character**.
+- Holding the mic and saying nothing it could catch now says so, instead of doing nothing.
+- **Fixed before release** (found in a full review): ending Talk in its first second, while
+  the voice loads, left the microphone listening; the reading speed you set was only
+  used after changing it again; card import would have crashed on Android 12 (it used
+  something Android 13 has); a card's first line showed `{{user}}`; with a LiteRT-LM
+  model, a scene re-read the whole story on every turn.
 
 - **Talk: a conversation by voice, hands-free.** Tap 🗣 Talk in a chat and just talk.
   When you pause, what you said is sent; the answer is read out loud as it's written;

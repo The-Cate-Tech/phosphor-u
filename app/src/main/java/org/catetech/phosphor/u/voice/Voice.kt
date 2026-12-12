@@ -41,24 +41,25 @@ class Ears(private val ctx: Context) {
     private val lock = Any()  // the recognizer and the VAD are used by one caller at a time
     @Volatile private var recording = false
     @Volatile private var conversing = false
+    @Volatile private var released = false   // after release(), nothing is loaded again
 
-    private fun recognizer(): OfflineRecognizer = recognizer ?: OfflineRecognizer(ctx.assets,
+    private fun recognizer(): OfflineRecognizer = recognizer ?: check(!released).let { OfflineRecognizer(ctx.assets,
         OfflineRecognizerConfig(modelConfig = OfflineModelConfig(
             moonshine = OfflineMoonshineModelConfig(
                 preprocessor = "voice/moonshine/preprocess.onnx",
                 encoder = "voice/moonshine/encode.int8.onnx",
                 uncachedDecoder = "voice/moonshine/uncached_decode.int8.onnx",
                 cachedDecoder = "voice/moonshine/cached_decode.int8.onnx"),
-            tokens = "voice/moonshine/tokens.txt", numThreads = 2)))
+            tokens = "voice/moonshine/tokens.txt", numThreads = 2))) }
         .also { recognizer = it }
 
-    private fun vad(): Vad = vad ?: Vad(ctx.assets, VadModelConfig(
+    private fun vad(): Vad = vad ?: check(!released).let { Vad(ctx.assets, VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(model = "voice/vad/silero_vad.onnx",
             threshold = 0.5f,
             minSilenceDuration = END_OF_TURN_S,  // this much quiet ends what was said
             minSpeechDuration = 0.25f,           // shorter is a click or a cough
             windowSize = WINDOW, maxSpeechDuration = 20f),
-        sampleRate = RATE, numThreads = 1)).also { vad = it }
+        sampleRate = RATE, numThreads = 1)) }.also { vad = it }
 
     /** Loads both models, so the first thing said in Talk isn't slow. */
     fun warm() = synchronized(lock) { recognizer(); vad(); Unit }
@@ -119,6 +120,10 @@ class Ears(private val ctx: Context) {
 
     fun stop() { recording = false }
 
+    /** Talk starts here, before the models load: an endConversation() that comes while they
+     *  load (End tapped in the first second) is then kept, and converse() returns at once. */
+    fun beginConversation() { conversing = true }
+
     /** Talk: listens until endConversation(). Each time the speaker pauses, what they said
      *  goes to onHeard. While paused() is true (the model is answering or the phone is
      *  speaking) the microphone is read and thrown away, so the phone never hears itself.
@@ -131,7 +136,6 @@ class Ears(private val ctx: Context) {
             if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId) else null,
             if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId) else null)
         effects.forEach { runCatching { it.enabled = true } }
-        conversing = true
         val buf = ShortArray(WINDOW)
         val window = FloatArray(WINDOW)
         var talking = false
@@ -194,6 +198,7 @@ class Ears(private val ctx: Context) {
     fun release() {
         recording = false
         conversing = false
+        released = true
         synchronized(lock) {
             recognizer?.release(); recognizer = null
             vad?.release(); vad = null

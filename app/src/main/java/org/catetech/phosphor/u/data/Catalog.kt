@@ -57,7 +57,7 @@ object Downloader {
             c.instanceFollowRedirects = false  // followed below, so https → https only
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
-            c.setRequestProperty("User-Agent", "PhosphorU/0.18 (https://github.com/The-Cate-Tech/phosphor-u)")
+            c.setRequestProperty("User-Agent", "PhosphorU/0.19 (https://github.com/The-Cate-Tech/phosphor-u)")
             if (done > 0) c.setRequestProperty("Range", "bytes=$done-")
             val code = c.responseCode
             if (code in 300..399) {

@@ -52,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -260,12 +262,21 @@ fun ChatScreen(vm: UViewModel, s: UState) {
     }
     fun hasMic() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
+    // Talk is hands-free: the screen stays on while it lasts (turning off would end it)
+    val view = LocalView.current
+    DisposableEffect(s.talking) {
+        view.keepScreenOn = s.talking
+        onDispose { view.keepScreenOn = false }
+    }
     val count = chat.messages.size + (if (live != null) 1 else 0)
     LaunchedEffect(count, live?.answer?.length) { if (count > 0) list.scrollToItem(count - 1) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(chat.title, s.loaded?.name ?: "no model loaded", back = { vm.go("chats") }) {
-            TextButton(onClick = { vm.newChat(chat.persona) }) { Text("＋", color = Modern.label, fontSize = 20.sp) }
+            // in a scene, ＋ starts a new one with the same character
+            TextButton(onClick = { if (ch != null) vm.startScene(ch) else vm.newChat(chat.persona) }) {
+                Text("＋", color = Modern.label, fontSize = 20.sp)
+            }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
                    contentPadding = PaddingValues(12.dp)) {
