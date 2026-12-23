@@ -57,7 +57,7 @@ int main(int argc, char ** argv) {
 
     // the next turn reuses what the model already read
     chat.push_back({"assistant", answer});
-    chat.push_back({"user", "What is 17 times 23? Work it out, then give the number."});
+    chat.push_back({"user", "And of Italy? One word."});
     go.thinking = "medium";
     thought.clear();
     answer.clear();
@@ -66,8 +66,9 @@ int main(int argc, char ** argv) {
     });
     std::printf("      medium: answer=[%s] thought=%zu chars · reused %d · read %d · %s\n", answer.c_str(),
                 thought.size(), s.reused_tokens, s.prompt_tokens, s.stop_reason.c_str());
-    CHECK(answer.find("391") != std::string::npos, "thinking on: answers 391");
-    CHECK(!thought.empty(), "thinking on: the thought streams separately");
+    // easy on purpose: this tests the engine, not how good a small model is at sums
+    CHECK(answer.find("Rome") != std::string::npos, "the next turn: answers Rome, from the turn before");
+    if (e.template_thinks()) CHECK(!thought.empty(), "thinking on: the thought streams separately");
     CHECK(thought.find("<think>") == std::string::npos, "no <think> tag in the thought");
     CHECK(s.reused_tokens > 20, "the earlier turn is reused, not read again");
 
@@ -81,6 +82,24 @@ int main(int argc, char ** argv) {
         if (++pieces == 5) e.stop();
     });
     CHECK(s.stop_reason == "stopped" && s.gen_tokens < 10, "stop() cuts the answer off");
+
+    // conversations some templates refuse (Gemma's throws unless roles alternate): the
+    // engine must come back with an answer or a reason, never an exception
+    go.max_tokens = 16;
+    const std::vector<std::vector<Message>> odd = {
+        {{"system", "Be brief."}, {"user", "Hello"}, {"user", "What is the capital of France?"}},
+        {{"system", "Be brief."}, {"assistant", "Hi."}, {"user", "What is the capital of France?"}},
+        {{"system", "Be brief."}, {"user", ""}},
+        {{"user", "\xF0\x9F\x98\x80 caf\xC3\xA9"}},
+    };
+    for (const auto & c : odd) {
+        s = e.generate(c, go, [](const char *, const std::string &) {});
+        CHECK(!s.stop_reason.empty() && (s.stop_reason != "error" || !s.error.empty()),
+              ("an odd conversation comes back: " + s.stop_reason + " " + s.error).c_str());
+    }
+    s = e.generate({{"user", "Say hello."}}, go, [](const char *, const std::string &) {});
+    CHECK(s.stop_reason == "eos" || s.stop_reason == "length", "and the engine still works after them");
+    CHECK(!Engine().load("/nonexistent.gguf", lo).empty(), "a missing model is a reason, not a crash");
 
     std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
     return fails ? 1 : 0;

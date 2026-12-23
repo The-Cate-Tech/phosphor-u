@@ -96,6 +96,17 @@ class Screenshots {
 
     @Test fun settings() = shot("6-settings", base.copy(screen = "settings"))
 
+    /** Not in the README: a chat longer than the screen opens at its end. */
+    @Test fun long() = shot("x-long", base.copy(screen = "chat", chat = Chat("c5", "A long one", "assistant",
+        messages = (1..12).flatMap { listOf(Msg("user", "Question $it", time = t), Msg("assistant", "Answer $it. " + "More of it. ".repeat(40) + "END $it", time = t)) })))
+
+    @Test fun formatted() = shot("10-formatted", base.copy(screen = "chat", chat = Chat("c4", "Find big files",
+        "coach", messages = listOf(
+            Msg("user", "How do I find what's filling my disk?", time = t),
+            Msg("assistant", "Start with **du**, which only reads:\n\n```bash\ndu -h --max-depth=1 ~ | sort -h\n```\n\n" +
+                "- `-h` prints sizes you can read\n- `sort -h` puts the biggest last\n\nNothing is changed or deleted.",
+                time = t + 3_000, stats = "12.1 tok/s · 64 tokens", cut = "length")))))
+
     @Test fun characters() = shot("8-characters", base.copy(screen = "characters"))
 
     @Test fun aScene() = shot("9-scene", base.copy(screen = "chat", chat = Chat("c3", "Brother Anselm: Who had the key?",

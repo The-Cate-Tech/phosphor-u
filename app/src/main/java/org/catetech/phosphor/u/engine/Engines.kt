@@ -37,21 +37,43 @@ interface ChatEngine {
     fun unload()
 }
 
-/** The conversation that fits: the newest messages, within the context the model has,
- *  leaving room for the answer. A phone's context is small; the oldest go first. */
-fun fitHistory(history: List<Msg>, system: String, context: Int, maxTokens: Int): List<Msg> {
-    val budget = context - maxTokens - 64 - approxTokens(system)
+/** What of a conversation the model is given. start: the first of the chat's messages in it. */
+data class Fit(val messages: List<Msg>, val start: Int)
+
+/** The conversation that fits the model's context, with room left for the answer; the
+ *  oldest messages go first.
+ *
+ *  They go in blocks, not one each turn: when it's full, it's cut to about half, and then
+ *  grows again. Cutting one message every turn would change the start of what the model
+ *  reads every turn, and it would read the whole conversation again each time, which on a
+ *  phone is a minute's wait. The same chat always cuts at the same places.
+ *
+ *  Two messages in a row from one side (an answer stopped before its first word leaves
+ *  two of yours) are joined: some models' templates, Gemma's among them, refuse them. */
+fun fitHistory(history: List<Msg>, system: String, context: Int, maxTokens: Int): Fit {
+    if (history.isEmpty()) return Fit(emptyList(), 0)
+    // a long "longest answer" mustn't push out the conversation it's about
+    val room = minOf(maxTokens, context / 3)
+    val budget = maxOf(context - room - 64 - approxTokens(system), 128)
+    val cost = history.map { approxTokens(it.content) + 8 }
+    var start = 0
     var used = 0
-    val out = ArrayDeque<Msg>()
-    for (m in history.asReversed()) {
-        val t = approxTokens(m.content) + 8
-        if (out.isNotEmpty() && used + t > budget) break
-        out.addFirst(m)
-        used += t
+    for (i in history.indices) {
+        used += cost[i]
+        if (used > budget) while (used > budget * 55 / 100 && start < i) used -= cost[start++]
     }
     // a conversation starts with you: drop a leading answer whose question fell off
-    while (out.size > 1 && out.first().role == "assistant") out.removeFirst()
-    return out.toList()
+    while (start < history.lastIndex && history[start].role == "assistant") start++
+    val out = ArrayList<Msg>()
+    for (m in history.subList(start, history.size)) {
+        val last = out.lastOrNull()
+        when {
+            m.content.isBlank() -> {}
+            last != null && last.role == m.role -> out[out.size - 1] = last.copy(content = last.content + "\n\n" + m.content)
+            else -> out += m
+        }
+    }
+    return Fit(out, start)
 }
 
 /** About right for English with most tokenizers: 3.5 characters a token. */

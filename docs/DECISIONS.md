@@ -108,6 +108,44 @@ phone isn't leaving.
 written down, so a held button with nothing said, or a breath, stays empty instead of
 becoming a word or two.
 
+**Two kinds of pause (0.20.0).** Silero VAD hands over a piece of speech when you pause,
+which is the end of your turn, and also when a piece reaches 20 seconds, which isn't.
+0.19.0 took both for the end. Now a piece that was cut for its length waits for the rest.
+Tried first and dropped: cutting at every 0.4-second pause and counting the silence
+ourselves. It split an ordinary sentence in the test recordings, because the VAD needs a
+quarter of a second to be sure that speech has started again.
+
+**The pause is a setting (0.20.0).** 0.7 seconds suits a quick exchange and cuts in on
+someone who thinks between words. People differ, so it's 0.5 to 2.5 seconds, theirs to
+pick.
+
+**Talk holds the sound (0.20.0).** It asks Android for the audio, so music pauses, and it
+ends when something else takes it: nobody wants a phone call transcribed. Leaving the app ends it too, after
+one second: folding the phone takes the app off one display and puts it on the other, and
+that looks like leaving for a moment.
+
+**Code isn't read out (0.20.0).** A command read aloud symbol by symbol helps nobody; it's
+on the screen.
+
+## Conversations
+
+**Trimmed in blocks (0.20.0).** A phone's context fills quickly, and the oldest messages
+have to go. Dropping one each turn changes the start of what the model reads each turn, and
+then nothing it already read can be reused: a minute of reading before every answer. So
+when it's full it's cut to about half and left to grow. The cuts are worked out from the
+chat itself, so they fall in the same places every time.
+
+**The answer's room is capped at a third of the context (0.20.0).** A personality set to
+4,000-token answers on a 4,096-token context left no room for the question's own
+conversation. An answer that needs more says it ran out, and Continue goes on.
+
+**Continue is a message you can see (0.20.0).** It sends "Go on from where you stopped."
+Both engines understand that, and nothing is put in your chat without showing.
+
+**A small Markdown (0.20.0).** Written for this app rather than taking a library: headings,
+lists, bold, italics, code. Links aren't live and pictures aren't fetched, so an answer
+can't make the phone connect to anything.
+
 ## Personalities
 
 **The same instructions as on the computer (0.18.3).** Assistant, Creative, Teacher,
@@ -148,6 +186,14 @@ Reading those means anyone's characters work out of the box. Only the parts Phos
 uses are read (name, description, personality, scenario, first message, example lines);
 nothing in a card can run, and nothing is fetched.
 
+**One story format with Phosphor (0.20.0).** Phosphor on the computer keeps characters and
+whole stories as Markdown with fixed headings. Phosphor U writes and reads the same, so a
+story moves between a phone and a computer as a file, with no link between them: the app
+stays local-only. Phosphor has a few more headings (what they want, what they never do,
+the world); they're folded into "who they are" and "the scene" when a card comes in. The
+test reads a story written by Phosphor's own code, and Phosphor's parser was run on one
+written here.
+
 **Original starter characters only.** The three that come with it were written for
 Phosphor U; none is anyone else's.
 
@@ -168,8 +214,14 @@ limit, and everyone would download it on every update.
 becomes a model; a broken or swapped download is deleted, and the app says so. The
 checksum is the one Hugging Face publishes for the file, recorded in `Catalog.kt`.
 
+**Every one is pinned (0.20.0).** Each entry names the exact upload (a commit on Hugging
+Face), not "the newest", with its SHA-256. A file that changes there later isn't what was
+checked here, so it isn't what you get. A new version comes with an app update.
+
 **Downloads only when tapped, and they resume.** Nothing is fetched in the background.
-A download cut off by a lost signal picks up where it stopped.
+A download cut off by a lost signal picks up where it stopped, by itself since 0.20.0. It
+doesn't run with the app closed: that takes Android's foreground service and permission to
+notify, which is on the [roadmap](ROADMAP.md) rather than slipped in.
 
 **Gated models open their page (0.18.3).** Gemma's own releases need a Hugging Face
 account and an accepted licence. Phosphor U never signs in or keeps a token: it opens the
@@ -184,6 +236,15 @@ into the app's private storage, where only the app can read it.
 private storage. Android's backup is off for the app. No analytics, no crash reporting
 service, no account, no Google Play services.
 
+**A backup you make, not one that happens (0.20.0).** Android's backup stays off, which also
+meant a lost phone lost everything. The backup is a zip of plain JSON, so it can be read
+without this app. It isn't encrypted, and the screen says so: a password that's forgotten
+loses the chats as surely as no backup. Restoring adds to what's there, keeps the newer of
+two copies, and never uses a name inside the zip as a path.
+
+**Shared text is a draft (0.20.0).** Any app can hand text to Phosphor U, so nothing is
+asked of the model, saved or sent until you press Send.
+
 **A crash stays on the phone (0.18.5).** The app keeps the last crash and shows it at the
 next start with a Copy button, for a bug report if the person chooses to send one. It
 came from a real bug: the app closed on Models, every time, because a downloaded file and
@@ -193,7 +254,13 @@ draws that screen with both kinds in it.
 
 **Tested where there's no phone (0.18.3).** The engine is plain C++ behind a thin JNI
 layer, so `host-test.sh` runs the same file on a computer against a real model: thought
-and answer apart, no template tags in the answer, earlier turns reused, stop works.
+and answer apart, no template tags in the answer, earlier turns reused, stop works. Since
+0.20.0 it also gives it conversations that templates refuse, because that's how the app
+closed on Gemma; and the ViewModel is run whole, with a stand-in for the model.
+
+**No C++ exception reaches Java (0.20.0).** llama.cpp's chat templates are small programs
+that may throw. One that isn't caught at the border ends the whole app, so the engine
+catches them and gives a reason instead.
 
 ## Its own repository (0.18.6)
 

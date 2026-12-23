@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <exception>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -33,6 +35,15 @@ std::string delta(const std::string & now, std::string & sent) {
     std::string out = now.substr(sent.size());
     sent = now;
     return out;
+}
+
+// a template refused the conversation, in words short enough for a phone's screen
+std::string refused(const std::string & what) {
+    const std::string mark = "Jinja Exception: ";
+    const size_t at = what.rfind(mark);
+    std::string s = at == std::string::npos ? what : what.substr(at + mark.size());
+    for (char & c : s) if (c == '\n' || c == '|') c = ' ';
+    return s.substr(0, 200);
 }
 
 const char * effort_json(const std::string & level) {
@@ -74,6 +85,15 @@ void Engine::unload() {
 
 std::string Engine::load(const std::string & path, const LoadOptions & opts) {
     unload();
+    try {
+        return load_model(path, opts);
+    } catch (const std::exception & e) {  // a C++ exception must never cross into Java: it ends the app
+        unload();
+        return "llama.cpp couldn't use the model: " + refused(e.what());
+    }
+}
+
+std::string Engine::load_model(const std::string & path, const LoadOptions & opts) {
     llama_model_params mp = llama_model_default_params();
     mp.n_gpu_layers = opts.n_gpu_layers;
     model_ = llama_model_load_from_file(path.c_str(), mp);
@@ -122,8 +142,35 @@ bool Engine::template_thinks() const {
 
 Stats Engine::generate(const std::vector<Message> & messages, const GenOptions & opts,
                        const OnPiece & on_piece) {
-    Stats st;
     stop_.store(false);
+    std::string why;
+    try {
+        return answer(messages, opts, on_piece);
+    } catch (const std::exception & e) {
+        why = e.what();
+    }
+    // Chat templates are little programs, and some refuse a conversation by throwing. Many of
+    // the older ones refuse a system prompt: say it inside your first message instead.
+    if (messages.size() > 1 && messages[0].role == "system" && messages[1].role == "user") {
+        std::vector<Message> folded(messages.begin() + 1, messages.end());
+        folded[0].content = messages[0].content + "\n\n" + folded[0].content;
+        try {
+            return answer(folded, opts, on_piece);
+        } catch (const std::exception & e) {
+            why = e.what();
+        }
+    }
+    if (ctx_) llama_memory_clear(llama_get_memory(ctx_), true);
+    cached_.clear();
+    Stats st;
+    st.stop_reason = "error";
+    st.error = refused(why);
+    return st;
+}
+
+Stats Engine::answer(const std::vector<Message> & messages, const GenOptions & opts,
+                     const OnPiece & on_piece) {
+    Stats st;
     if (!model_ || !ctx_) {
         st.stop_reason = "error";
         return st;
@@ -196,7 +243,9 @@ Stats Engine::generate(const std::vector<Message> & messages, const GenOptions &
     }
     st.prompt_s = since(t0);
 
-    llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    std::unique_ptr<llama_sampler, void (*)(llama_sampler *)> owned(
+        llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
+    llama_sampler * smpl = owned.get();
     if (opts.temperature <= 0.0f) {
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
@@ -236,7 +285,13 @@ Stats Engine::generate(const std::vector<Message> & messages, const GenOptions &
         text += piece;
         common_chat_input chunk;
         chunk.append(piece, tok);
-        emit(session.feed(chunk));
+        try {
+            emit(session.feed(chunk));
+        } catch (const std::exception & e) {  // keep what was written; say why it ended
+            st.stop_reason = "error";
+            st.error = refused(e.what());
+            break;
+        }
         st.gen_tokens++;
 
         bool hit = false;
@@ -264,8 +319,10 @@ Stats Engine::generate(const std::vector<Message> & messages, const GenOptions &
         }
     }
     st.gen_s = since(t1);
-    llama_sampler_free(smpl);
-    emit(session.finish());
+    try {
+        emit(session.finish());
+    } catch (const std::exception &) {  // cut off inside a tag: what streamed already stands
+    }
     return st;
 }
 

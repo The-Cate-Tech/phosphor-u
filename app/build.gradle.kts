@@ -31,8 +31,8 @@ android {
         applicationId = "org.catetech.phosphor.u"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1900  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
-        versionName = "0.19.0"
+        versionCode = 2000  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
+        versionName = "0.20.0"
         ndk { abiFilters += "arm64-v8a" }  // phones; the voice and engines ship arm64 only
         externalNativeBuild {
             cmake {
@@ -80,6 +80,7 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         jniLibs.useLegacyPackaging = false  // the models are mapped straight from the APK
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     androidResources { noCompress += listOf("onnx", "bin", "txt") }
 }
 
@@ -100,6 +101,11 @@ dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
 
     testImplementation("junit:junit:4.13.2")
+    // the ViewModel, run whole on a computer (tests only: never in the app)
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }
 
 kotlin {

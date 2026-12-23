@@ -38,6 +38,7 @@ val VOICES = listOf("Heart (US)", "Bella (US)", "Nicole (US)", "Sarah (US)", "Sk
 class Ears(private val ctx: Context) {
     private var recognizer: OfflineRecognizer? = null
     private var vad: Vad? = null
+    private var vadPause = 0f
     private val lock = Any()  // the recognizer and the VAD are used by one caller at a time
     @Volatile private var recording = false
     @Volatile private var conversing = false
@@ -53,16 +54,22 @@ class Ears(private val ctx: Context) {
             tokens = "voice/moonshine/tokens.txt", numThreads = 2))) }
         .also { recognizer = it }
 
-    private fun vad(): Vad = vad ?: check(!released).let { Vad(ctx.assets, VadModelConfig(
+    /** The VAD that ends what's said after this much quiet; made again when that changes. */
+    private fun vad(pause: Float = HELD_PAUSE_S): Vad {
+        vad?.let { if (vadPause == pause) return it else { it.release(); vad = null } }
+        check(!released)
+        vadPause = pause
+        return Vad(ctx.assets, VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(model = "voice/vad/silero_vad.onnx",
             threshold = 0.5f,
-            minSilenceDuration = END_OF_TURN_S,  // this much quiet ends what was said
+            minSilenceDuration = pause,
             minSpeechDuration = 0.25f,           // shorter is a click or a cough
-            windowSize = WINDOW, maxSpeechDuration = 20f),
-        sampleRate = RATE, numThreads = 1)) }.also { vad = it }
+            windowSize = WINDOW, maxSpeechDuration = LONGEST_S),
+        sampleRate = RATE, numThreads = 1)).also { vad = it }
+    }
 
     /** Loads both models, so the first thing said in Talk isn't slow. */
-    fun warm() = synchronized(lock) { recognizer(); vad(); Unit }
+    fun warm(pause: Float) = synchronized(lock) { recognizer(); vad(pause); Unit }
 
     private fun decode(samples: FloatArray): String {
         val r = recognizer()
@@ -92,13 +99,16 @@ class Ears(private val ctx: Context) {
         clean(heard.toString())
     }
 
+    /** Hold to talk starts here, on the finger's own thread: a stop() from a quick tap that
+     *  comes before the microphone is open is then kept, and never leaves it open. */
+    fun beginRecording() { recording = true }
+
     /** Hold to talk: records until stop(), then returns what was said. Blocks. */
     @SuppressLint("MissingPermission")  // asked for before the mic button works
     fun record(): String {
         val rec = open(MediaRecorder.AudioSource.VOICE_RECOGNITION)
         val samples = ArrayList<FloatArray>()
         val buf = ShortArray(WINDOW * 2)
-        recording = true
         var total = 0
         try {
             rec.startRecording()
@@ -108,6 +118,7 @@ class Ears(private val ctx: Context) {
                 else if (n < 0) throw IllegalStateException("the microphone stopped ($n)")
             }
         } finally {
+            recording = false
             runCatching { rec.stop() }
             rec.release()
         }
@@ -129,7 +140,7 @@ class Ears(private val ctx: Context) {
      *  speaking) the microphone is read and thrown away, so the phone never hears itself.
      *  onSpeech tells whether someone is talking right now, for the screen. Blocks. */
     @SuppressLint("MissingPermission")
-    fun converse(paused: () -> Boolean, onSpeech: (Boolean) -> Unit, onHeard: (String) -> Unit) {
+    fun converse(pauseS: () -> Float, paused: () -> Boolean, onSpeech: (Boolean) -> Unit, onHeard: (String) -> Unit) {
         // the call-style source: echo cancelling and noise suppression where the phone has them
         val rec = open(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
         val effects = listOfNotNull(
@@ -140,6 +151,8 @@ class Ears(private val ctx: Context) {
         val window = FloatArray(WINDOW)
         var talking = false
         var wasPaused = true
+        val said = StringBuilder()  // this turn so far
+        var quiet = 0               // windows since speech was last heard
         try {
             rec.startRecording()
             while (conversing) {
@@ -149,26 +162,38 @@ class Ears(private val ctx: Context) {
                 if (paused()) {
                     if (talking) { talking = false; onSpeech(false) }
                     wasPaused = true
+                    said.clear()
                     continue
                 }
-                val heard = synchronized(lock) {
-                    val v = vad()
+                var over = false
+                synchronized(lock) {
+                    val v = vad(pauseS())
                     if (wasPaused) { v.reset(); wasPaused = false }
                     for (i in 0 until WINDOW) window[i] = buf[i] / 32768f
                     v.acceptWaveform(window)
                     val now = v.isSpeechDetected()
                     if (now != talking) { talking = now; onSpeech(now) }
-                    val said = StringBuilder()
+                    quiet = if (now) 0 else quiet + 1
                     while (!v.empty()) {
-                        val t = decode(v.front().samples)
+                        val piece = v.front().samples
+                        val t = decode(piece)
                         v.pop()
                         if (t.isNotBlank()) said.append(if (said.isEmpty()) "" else " ").append(t)
+                        // The VAD ends a piece when you pause, which is the end of your turn; but
+                        // it also cuts one off at 20 seconds, which isn't: then it waits for more.
+                        over = piece.size < (LONGEST_S - 1) * RATE
                     }
-                    clean(said.toString())
                 }
-                if (heard.isNotEmpty()) {
-                    wasPaused = true  // what comes next is the answer: start fresh after it
-                    onHeard(heard)
+                // after a cut, no more may come: the same pause ends it (and the quarter second
+                // the VAD takes to be sure that speech has started again)
+                if (!talking && quiet * WINDOW >= (pauseS() + 0.3f) * RATE) over = true
+                if (over && said.isNotEmpty()) {
+                    val heard = clean(said.toString())
+                    said.clear()
+                    if (heard.isNotEmpty()) {
+                        wasPaused = true  // what comes next is the answer: start fresh after it
+                        onHeard(heard)
+                    }
                 }
             }
         } finally {
@@ -187,7 +212,8 @@ class Ears(private val ctx: Context) {
     private fun open(source: Int): AudioRecord {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                              maxOf(min * 4, WINDOW * 8))
+                              maxOf(min * 4, RATE * 2 * 5))  // five seconds: nothing said is lost
+                                                             // while a piece is written down
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
             throw IllegalStateException("the microphone isn't available (is another app using it?)")
@@ -208,7 +234,8 @@ class Ears(private val ctx: Context) {
     companion object {
         const val RATE = 16000
         const val WINDOW = 512          // Silero VAD reads 512 samples (32 ms) at a time
-        const val END_OF_TURN_S = 0.7f  // a pause this long means "your turn"
+        const val HELD_PAUSE_S = 0.7f   // hold to talk: letting go ends it, not a pause
+        const val LONGEST_S = 20f       // the longest piece Moonshine is given at once
 
         /** A model's habit on near-silence: a lone "you", "." or "[BLANK_AUDIO]". */
         fun clean(text: String): String {
@@ -222,17 +249,25 @@ class Ears(private val ctx: Context) {
 class Speaker(private val ctx: Context) {
     private var tts: OfflineTts? = null
     private val ttsLock = Any()
-    private val queue = LinkedBlockingQueue<Pair<String, Int>>()
+    private class Line(val text: String, val voice: Int, val gen: Int)
+    private val queue = LinkedBlockingQueue<Line>()
     @Volatile private var generation = 0
     @Volatile private var working = false       // a sentence is being made or played
     @Volatile private var quietAt = 0L          // when the last audio written has played out
+    @Volatile private var workingOn = -1        // the generation of what's being made or played
+    @Volatile private var closed = false
     private var track: AudioTrack? = null
+    private val trackLock = Any()               // hush() from the screen against the voice's own thread
     @Volatile var speed = 1.0f
-    private val pending = StringBuilder()       // fed from the engine thread, hushed from the screen's
+    /** Told once when the voice can't be made (memory, a damaged install). */
+    @Volatile var onTrouble: (String) -> Unit = {}
+    private var toldTrouble = false
+    private val pending = SpeechText()          // fed from the engine thread, hushed from the screen's
     private val worker = thread(name = "kokoro", isDaemon = true) { loop() }
 
     private fun tts(): OfflineTts {
         tts?.let { return it }
+        check(!closed)
         // espeak-ng's data must be real files; the model itself is read from the APK
         val data = File(ctx.filesDir, "espeak-ng-data")
         if (!File(data, ".complete").exists()) {
@@ -261,81 +296,69 @@ class Speaker(private val ctx: Context) {
     fun warm() { synchronized(ttsLock) { tts() } }
 
     /** Streamed answer text: whole sentences are spoken as soon as they're complete. */
-    fun feed(text: String, voice: Int) {
-        val ready = ArrayList<String>()
-        synchronized(pending) {
-            pending.append(text)
-            while (true) {
-                val m = SENTENCE_END.find(pending) ?: break
-                if (m.range.last + 1 >= pending.length && !pending.endsWith("\n\n") &&
-                    !pending.last().isWhitespace()) break  // the end might not be the end yet
-                ready += pending.substring(0, m.range.last + 1).trim()
-                pending.delete(0, m.range.last + 1)
-            }
-        }
-        ready.forEach { say(it, voice) }
-    }
+    fun feed(text: String, voice: Int) = synchronized(pending) { pending.feed(text).forEach { queue.put(Line(it, voice, generation)) } }
 
-    fun finish(voice: Int) {
-        val rest = synchronized(pending) { pending.toString().trim().also { pending.clear() } }
-        say(rest, voice)
-    }
+    fun finish(voice: Int) = synchronized(pending) { pending.finish().forEach { queue.put(Line(it, voice, generation)) } }
 
-    fun say(text: String, voice: Int) {
-        val clean = text.replace(Regex("""[*_`#>|~]"""), "").trim()
-        if (clean.any { it.isLetterOrDigit() }) queue.put(clean to voice)
-    }
+    /** Something to say now, whole. */
+    fun say(text: String, voice: Int) { hush(); feed(text, voice); finish(voice) }
 
     /** Whether anything is still to be said or still coming out of the speaker. */
-    fun busy(): Boolean = working || queue.isNotEmpty() || System.currentTimeMillis() < quietAt
+    fun busy(): Boolean = (working && workingOn == generation) || queue.isNotEmpty() ||
+        System.currentTimeMillis() < quietAt
 
     /** Silence now: what's queued and what's playing. */
     fun hush() {
-        generation++
-        queue.clear()
-        synchronized(pending) { pending.clear() }
-        quietAt = 0L
-        track?.let { runCatching { it.pause(); it.flush() } }
+        synchronized(pending) { generation++; queue.clear(); pending.clear() }
+        synchronized(trackLock) {
+            quietAt = 0L
+            track?.let { runCatching { it.pause(); it.flush() } }
+        }
     }
 
     private fun loop() {
-        while (true) {
-            val (text, voice) = queue.take()
+        while (!closed) {
+            val line = try { queue.take() } catch (_: InterruptedException) { continue }
+            val gen = line.gen
+            if (gen != generation) continue
+            workingOn = gen
             working = true
             try {
-                val gen = generation
-                val audio = runCatching { synchronized(ttsLock) { tts().generate(text, voice, speed) } }
-                    .getOrNull() ?: continue
-                if (gen != generation) continue
-                val t = track ?: AudioTrack.Builder()
-                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                        .setSampleRate(audio.sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setTransferMode(AudioTrack.MODE_STREAM).build().also { track = it }
-                t.play()
+                val audio = try { synchronized(ttsLock) { tts().generate(line.text, line.voice, speed) } } catch (t: Throwable) {
+                    if (!closed && !toldTrouble) { toldTrouble = true; onTrouble(t.message ?: t.toString()) }
+                    continue
+                }
+                if (audio.samples.isEmpty()) continue
+                val t = synchronized(trackLock) {
+                    if (gen != generation || closed) null  // hushed while it was being made
+                    else (track ?: newTrack(audio.sampleRate).also { track = it }).also { it.play() }
+                } ?: continue
                 t.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
                 // write returns once the last of it is in the track's buffer, not out of the
                 // speaker: count the buffer's length, and a breath, before calling it quiet
                 val bufMs = t.bufferSizeInFrames * 1000L / audio.sampleRate
-                if (gen == generation) quietAt = System.currentTimeMillis() + bufMs + 350
+                synchronized(trackLock) { if (gen == generation) quietAt = System.currentTimeMillis() + bufMs + 350 }
+            } catch (_: IllegalStateException) {  // the track went away under it (the app is closing)
             } finally {
                 working = false
             }
         }
+        synchronized(trackLock) { runCatching { track?.release() }; track = null }
+        synchronized(ttsLock) { runCatching { tts?.release() }; tts = null }
     }
 
+    private fun newTrack(rate: Int) = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+            .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+        .setTransferMode(AudioTrack.MODE_STREAM).build()
+
+    /** The voice's own thread frees it, once it's done with what it's on: the screen's
+     *  thread never waits for a sentence, and nothing is freed while in use. */
     fun release() {
+        closed = true
         hush()
-        runCatching { track?.release() }
-        track = null
-        synchronized(ttsLock) {
-            tts?.release()
-            tts = null
-        }
-    }
-
-    companion object {
-        private val SENTENCE_END = Regex("""[.!?…]["')\]]?(\s|$)|\n\n""")
+        worker.interrupt()
     }
 }

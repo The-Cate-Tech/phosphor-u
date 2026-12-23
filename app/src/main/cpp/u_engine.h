@@ -46,6 +46,7 @@ struct Stats {
     int gen_tokens = 0;
     double prompt_s = 0, gen_s = 0;
     std::string stop_reason;  // "eos", "length", "stopped", "context", "error"
+    std::string error;        // for "error": why, when there's more to say than "it failed"
 };
 
 // what streams out: kind is "thought" or "answer", text a new piece of it
@@ -63,6 +64,7 @@ class Engine {
 
     std::string description() const;  // "qwen3 · 1.7B · Q4_K_M · ctx 4096"
     bool template_thinks() const;      // the template has a thinking switch or channel
+    int n_ctx() const { return load_opts_.n_ctx; }  // what it really has: a model can hold less than asked
 
     // Answer the conversation (system prompt first, the user's message last). Blocks
     // until done or stop(); pieces stream through on_piece on this thread.
@@ -71,6 +73,9 @@ class Engine {
     void stop() { stop_.store(true); }
 
   private:
+    std::string load_model(const std::string & path, const LoadOptions & opts);
+    Stats answer(const std::vector<Message> & messages, const GenOptions & opts,
+                 const OnPiece & on_piece);  // may throw; generate() doesn't
     llama_model * model_ = nullptr;
     llama_context * ctx_ = nullptr;
     common_chat_templates * tmpls_ = nullptr;

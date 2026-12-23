@@ -27,8 +27,10 @@ public domain flow into GPL-3.0, and espeak-ng's data is GPL-3.0 itself.
 The large parts are fetched at build time by `scripts/fetch-u-parts.sh`, each pinned by
 SHA-256; llama.cpp by CMake at a pinned commit (`app/src/main/cpp/CMakeLists.txt`).
 
-Paparazzi (Apache-2.0) is used only to draw the README's screenshots on a computer; it is
-a test tool and nothing of it is in the APK.
+Paparazzi (Apache-2.0) is used only to draw the README's screenshots on a computer, and
+Robolectric (MIT) and AndroidX Test (Apache-2.0) only to run tests there. They are test
+tools, and nothing of them is in the APK. How answers are formatted, the backup and the
+story format are this app's own code: 0.20.0 added no library to it.
 
 **Models you download** are not part of the app. Each carries its own licence on its
 Hugging Face page; the app's download list names it (the starter, Gemma 4 E2B Heretic,

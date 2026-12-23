@@ -20,6 +20,7 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val role: String, val content: String, val thought: String = "",
     val time: Long = System.currentTimeMillis(), val stats: String = "",
     val stopped: Boolean = false,
+    val cut: String = "",  // the answer ran out of room: "length" (its longest) or "context"
 )
 
 @Serializable data class Chat(
@@ -42,6 +43,7 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val liteRtBackend: String = "gpu",  // gpu or cpu
     val speak: Boolean = false,         // read answers out loud (Kokoro)
     val speed: Float = 1.0f,
+    val pause: Float = 0.7f,            // Talk: seconds of quiet that end your turn
 )
 
 val LEVELS = listOf("off", "low", "medium", "high")

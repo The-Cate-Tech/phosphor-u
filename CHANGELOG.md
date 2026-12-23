@@ -3,6 +3,83 @@
 Phosphor U's own changes. Until 0.18.5 the app was released with Phosphor, from
 Phosphor's repository; those entries are the app's parts of Phosphor's changelog.
 
+## 0.20.0 (2026-12-23): a full repair pass, and your chats are yours to keep
+
+A review of every line, with each bug proved before it was fixed. Every fix that a
+computer can check has a test now (`RepairsTest.kt`, `ViewModelTest.kt`, `host_test.cpp`).
+
+**Fixed: things that closed the app**
+
+- **Stopping an answer before its first word, then sending again, closed the app** with
+  Gemma 3 and other models whose template wants turns to alternate, and that chat closed
+  it every time after. The two messages are joined now; and when a template refuses a
+  conversation for any other reason, the app says why.
+- **A model too big for the phone could close the app at every start,** because it loaded
+  itself again each time. Now it isn't loaded again by itself, and you're told. The Models
+  screen marks models that are big for the phone's memory.
+- **A full phone closed the app** when it couldn't save a chat. It says so instead.
+- **Speaking or sending while a model was being changed** could reach a model that was
+  gone.
+- **Phones with 16 KB memory pages** couldn't load the llama.cpp engine.
+
+**Fixed: the microphone**
+
+- **A quick tap on 🎙 could leave the microphone open** for up to a minute: letting go
+  came before recording had started, and was forgotten. It also closes now if the chat
+  is left, or the app goes to the background, while you hold it.
+- **Talk cut long speech off at 20 seconds** and answered half a sentence. It waits for
+  your pause now. In a test with 43 seconds of speech, 0.19.0 made three turns of it; now
+  it's one.
+- **A phone call ends Talk,** and music pauses while it lasts.
+
+**Fixed: things that lost your work**
+
+- **Story memory, the personality or the thinking level changed while an answer was being
+  written** was put back as it was when the answer finished.
+- **Folding or unfolding the phone cleared what you were typing,** in a chat and in the
+  character and personality editors. So did looking at another screen. A stray tap beside
+  an editor no longer closes it.
+- **A damaged characters or personalities file** was replaced by an empty one at the next
+  save. It's set aside now, and files are safely on the storage before they replace the
+  old ones.
+
+**Fixed: things that got in the way**
+
+- **You couldn't scroll while an answer was written:** each word pulled the chat back, to
+  the top of the answer rather than its end. It follows the end now, and stops following
+  when you scroll away.
+- **A long chat got slow:** once it filled the context, the model read all of it again
+  before every answer. It's trimmed in blocks now, so most answers read only what's new.
+- **A personality with a long "longest answer" forgot the whole conversation.**
+- **An answer that ran out of room just stopped.** It says so now, with **Continue**.
+- **The 🔊 button didn't work in the middle of an answer.**
+- **Downloads go on by themselves** after the connection drops or Android pauses the app.
+  A half-finished one shows how much is there, to resume or discard; before, it took up
+  gigabytes out of sight. The free space is checked first.
+- **Every model in the list is pinned** to an exact upload and its SHA-256; only the
+  starter was. An import is checked to be a model and not a saved web page.
+- Chats are read and written off the screen's thread, and a long answer is redrawn 20
+  times a second, not at every word.
+- LiteRT-LM keeps to the personality's longest answer.
+- Deleting a model asks first.
+
+**New**
+
+- **Try again**, **Edit** (your last message), **Copy** and **Continue** in a chat.
+- **Answers are formatted:** bold, italics, lists, headings, and code in its own box that
+  scrolls sideways. Code isn't read out loud any more, nor are emoji and markdown marks.
+- **Rename a chat, and search them all** (the box appears once there are more than seven).
+- **Save or share a chat** as Markdown. **A story is saved in the same format as Phosphor
+  on the computer:** load the file in its character box and carry on there, or import one
+  of Phosphor's stories here.
+- **Back up and restore** (Settings): your chats, personalities and characters in one zip.
+- **Share text to Phosphor U** from any app. It opens as a draft; nothing is asked until
+  you send it.
+- **How long a pause ends your turn in Talk** is yours to set (Settings).
+- **An engine failure or running out of memory** is explained at the next start, like
+  other crashes. Still only on the phone.
+- The app's name, version and author along the bottom edge.
+
 ## 0.19.0 (2026-12-12): Talk, characters, and a better ear
 
 - **Character mode.** 🎭 Characters on the main screen: someone for the model to play, in

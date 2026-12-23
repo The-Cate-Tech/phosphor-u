@@ -15,9 +15,45 @@ class Store(private val root: File) {
 
     private fun write(f: File, text: String) = synchronized(lock) {
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(text)
-        tmp.renameTo(f)
+        try {
+            // on the storage itself before it takes the old one's place: a phone that dies
+            // in between keeps the old one, never an empty one
+            java.io.FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
+            if (!tmp.renameTo(f)) throw java.io.IOException("couldn't write ${f.name}")
+        } catch (e: java.io.IOException) {
+            tmp.delete()
+            throw e
+        }
     }
+
+    /** A list of yours that can't be read is set aside, not saved over. */
+    private inline fun <reified T> list(name: String): List<T> = synchronized(lock) {
+        val f = File(root, name)
+        if (!f.exists()) return emptyList()
+        try { json.decodeFromString<List<T>>(f.readText()) } catch (_: IllegalArgumentException) {
+            f.renameTo(File(root, "$name.damaged-${System.currentTimeMillis()}"))
+            emptyList()
+        }
+    }
+
+    /** What an import or a save left half-done when the app was stopped. (A half-finished
+     *  download is kept: it can be resumed, and the Models screen shows it.) */
+    fun tidy() = synchronized(lock) {
+        (modelsDir.listFiles().orEmpty().filter { it.name.endsWith(".import") } +
+            chatsDir.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }).forEach { it.delete() }
+    }
+
+    /** Half-finished downloads: the model's file name, and how much of it is here. */
+    fun partials(): Map<String, Long> = modelsDir.listFiles().orEmpty().filter { it.name.endsWith(".part") }
+        .associate { it.name.removeSuffix(".part") to it.length() }
+
+    fun discardPartial(file: String) { File(modelsDir, File(file).name + ".part").delete() }
+
+    // -- a model being loaded: still here at the next start when loading it ended the app
+    private val loadingMark = File(root, "loading-model")
+    fun markLoading(id: String) { runCatching { loadingMark.writeText(id) } }
+    fun clearLoading() { loadingMark.delete() }
+    fun wasLoading(): String? = if (loadingMark.exists()) runCatching { loadingMark.readText() }.getOrNull() else null
 
     // -- chats
     fun chats(): List<Chat> = synchronized(lock) {
@@ -44,27 +80,21 @@ class Store(private val root: File) {
     // -- personalities: the built-in ones, then yours
     fun personas(): List<Persona> = Personas.builtIn + mine()
 
-    private fun mine(): List<Persona> = synchronized(lock) {
-        runCatching { json.decodeFromString<List<Persona>>(File(root, "personas.json").readText()) }
-            .getOrDefault(emptyList())
-    }
+    private fun mine(): List<Persona> = list("personas.json")
 
-    fun savePersona(p: Persona) {
+    fun savePersona(p: Persona) = synchronized(lock) {
         val list = mine().filterNot { it.id == p.id } + p.copy(builtIn = false)
         write(File(root, "personas.json"), json.encodeToString(list))
     }
 
-    fun deletePersona(id: String) {
+    fun deletePersona(id: String) = synchronized(lock) {
         write(File(root, "personas.json"), json.encodeToString(mine().filterNot { it.id == id }))
     }
 
     // -- characters: the built-in ones, then yours
     fun characters(): List<Character> = Characters.builtIn + myCharacters()
 
-    private fun myCharacters(): List<Character> = synchronized(lock) {
-        runCatching { json.decodeFromString<List<Character>>(File(root, "characters.json").readText()) }
-            .getOrDefault(emptyList())
-    }
+    private fun myCharacters(): List<Character> = list("characters.json")
 
     fun saveCharacter(c: Character) = synchronized(lock) {
         val list = myCharacters().filterNot { it.id == c.id } + c.copy(builtIn = false)
@@ -91,6 +121,16 @@ class Store(private val root: File) {
     fun save(s: Settings) = write(File(root, "settings.json"), json.encodeToString(Settings.serializer(), s))
 
     companion object {
+        /** Whether a file really is what its name says: a web page saved as model.gguf isn't. */
+        fun looksRight(f: File, kind: String): Boolean {
+            val head = ByteArray(8)
+            val n = f.inputStream().use { it.read(head) }
+            return when (kind) {
+                "gguf" -> n >= 4 && String(head, 0, 4, Charsets.ISO_8859_1) == "GGUF"
+                else -> n == 8 && !String(head, Charsets.ISO_8859_1).trimStart().startsWith("<")
+            }
+        }
+
         fun kindOf(name: String): String? = when {
             name.endsWith(".gguf", true) -> "gguf"
             name.endsWith(".litertlm", true) || name.endsWith(".task", true) -> "litertlm"
