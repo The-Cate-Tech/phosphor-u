@@ -17,11 +17,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { PhosphorTheme { App(vm) } }
+        if (savedInstanceState == null) shared(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        shared(intent)
+    }
+
+    /** Text from another app's Share: it only ever becomes a draft. */
+    private fun shared(i: android.content.Intent?) {
+        if (i?.action != android.content.Intent.ACTION_SEND || i.type?.startsWith("text/") != true) return
+        i.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.let { vm.receive(it.toString()) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.foregrounded()
     }
 
     override fun onStop() {
         super.onStop()
-        // folding or unfolding restarts the screen; that isn't leaving the app
         if (!isChangingConfigurations) vm.backgrounded()
     }
 }

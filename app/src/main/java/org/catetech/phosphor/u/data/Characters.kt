@@ -88,6 +88,7 @@ object Characters {
     /** A character card from another app (the widely used Character Card format, V1, V2
      *  or V3): its JSON, or a PNG with the JSON inside. null when it isn't one. */
     fun parseCard(bytes: ByteArray, id: String): Character? {
+        if (bytes.isEmpty()) return null
         val text = if (isPng(bytes)) pngCardJson(bytes) ?: return null else bytes.decodeToString()
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         val d = (root["data"] as? JsonObject) ?: root  // V2/V3 keep it in "data"; V1 at the top

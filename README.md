@@ -23,6 +23,9 @@ only connection it ever makes is a model download you tap.
 <img src="docs/screenshots/8-characters.png" width="32%" alt="Characters: Captain Mara Voss, Brother Anselm, Ruth Calloway; New character, Import a card">
 <img src="docs/screenshots/9-scene.png" width="32%" alt="A scene with Brother Anselm: his opening line, a question, his answer in character">
 </p>
+<p>
+<img src="docs/screenshots/10-formatted.png" width="32%" alt="A formatted answer: bold, a code box, a list; Copy, Try again and Continue under it">
+</p>
 
 *The real screens, drawn from the app's code with sample data (see [Screenshots](#screenshots)).*
 
@@ -73,9 +76,14 @@ sha256sum -c SHA256SUMS --ignore-missing
   come with it; make your own, or import character cards from other apps (`.json`, or a
   `.png` with the card inside). Each scene keeps a story memory the character always
   holds to, however long the chat gets. Characters work in Talk too.
+- **Your chats are yours to keep.** Search and rename them; save or share one as Markdown;
+  back up everything you made to one zip, and restore it (Settings).
+- **Ask better.** Try again, edit your last message, copy an answer, or have one that ran
+  out of room go on. Answers are formatted, with code in its own box.
 - **Talk, hands-free.** Tap 🗣 Talk and have a conversation: you speak, pause, and the
   answer is read back as it's written; then it listens again. Tap to cut in. The
-  microphone is off while it answers and speaks, and Talk ends when you leave the chat.
+  microphone is off while it answers and speaks, and Talk ends when you leave the chat or
+  a phone call comes in. How long a pause ends your turn is set in Settings.
 - **Voice, on the phone.** Hold 🎙 and talk; let go and Moonshine writes it down and
   sends it. 🔊 reads answers out loud with Kokoro (11 voices), a sentence at a time as
   they arrive. Moonshine, Silero VAD and Kokoro are inside the APK, so they work offline
@@ -85,10 +93,22 @@ sha256sum -c SHA256SUMS --ignore-missing
   models decline; that doesn't make it more accurate. One tap, checked by SHA-256, and it
   loads itself.
 - **Models.** Import a `.gguf` or `.litertlm` you already have, or download one from the
-  short list (Qwen3 1.7B and 4B, Gemma 3 4B, Qwen2.5 1.5B for LiteRT). Downloads resume
-  if they're cut off; a download with a known checksum is checked before it's used.
+  short list (Qwen3 1.7B and 4B, Gemma 3 4B, Qwen2.5 1.5B for LiteRT). A download goes on
+  by itself after a dropped connection, and each one is checked by SHA-256 before it's
+  used. Keep the app on the screen while one downloads: Android pauses apps that aren't.
 - **A crash** is kept on the phone and shown at the next start, with a Copy button for a
   bug report. Nothing is sent anywhere.
+
+## With the rest of the Phosphor suite
+
+Phosphor U stands alone: it needs no computer and never connects to one. What it shares
+with the other apps are files you move yourself.
+
+| App | What connects, and why |
+|---|---|
+| [Phosphor](https://github.com/The-Cate-Tech/phosphor) (computer) | **Stories and characters**, as one Markdown format. Save a scene here (⋮ → Save as a file), load it in Phosphor's character box, and go on with a bigger model; or import Phosphor's `.md` under 🎭 Characters. The personalities have the same instructions on both. `.gguf` models are the same files |
+| [Phosphor Link](https://github.com/The-Cate-Tech/phosphor-link) (phone) | **Nothing, on purpose.** Link is a window onto the models on your computer; U is the models on the phone. They install side by side |
+| Any app | **Text**, through Android's own Share, in both directions |
 
 ## The TPU
 
@@ -101,7 +121,10 @@ opens it, LiteRT-LM is the way in, and Phosphor U already uses LiteRT-LM.
 
 Nothing you say or type leaves the phone. The app makes one kind of connection: a
 download you tap, from Hugging Face. No analytics, no crash reporting, no account, no
-Google Play services (it works on GrapheneOS). Android's backup is off for it. Gated
+Google Play services (it works on GrapheneOS). Android's backup is off for it. What leaves
+the app is only what you send out yourself: a chat you save or share, and a backup you
+make, which is **not encrypted**. Text shared to it from another app becomes a draft and
+nothing more. Gated
 models (Gemma's licence) open their page in your browser instead: Phosphor U never signs
 in for you and keeps no tokens.
 
@@ -120,9 +143,9 @@ memory: 4K is the default; 8K or 16K need more RAM, and the model reloads to use
 | `app/src/main/cpp/CMakeLists.txt` | builds llama.cpp from source at a pinned commit |
 | `app/src/main/cpp/test/host-test.sh` | the engine run on a computer against a real model |
 | `app/src/main/java/org/catetech/phosphor/u/engine/` | the two engines behind one interface: `LlamaEngine.kt`, `LiteRtEngine.kt`; `ThinkSplitter.kt` |
-| `.../u/voice/Voice.kt` | Moonshine and Silero VAD (listening, Talk) and Kokoro (speaking), through sherpa-onnx |
-| `.../u/data/` | chats, personalities, characters and card import (`Characters.kt`), settings (JSON in the app's private storage), the download list (`Catalog.kt`) |
-| `.../u/UViewModel.kt`, `.../u/ui/Screens.kt` | the app's state and screens |
+| `.../u/voice/` | `Voice.kt`: Moonshine and Silero VAD (listening, Talk) and Kokoro (speaking), through sherpa-onnx; `SpeechText.kt`: what of an answer is read out |
+| `.../u/data/` | chats, personalities, characters and card import (`Characters.kt`), settings (JSON in the app's private storage), the download list (`Catalog.kt`), chats and stories as Markdown (`Handoff.kt`), the backup (`Backup.kt`) |
+| `.../u/UViewModel.kt`, `.../u/ui/` | the app's state; its screens (`Screens.kt`) and how answers are formatted (`Markdown.kt`) |
 | `.../u/CrashLog.kt` | keeps the last crash on the phone for the next start |
 | `app/src/main/assets/licenses/` | the licence texts the app carries and shows |
 | `app/src/test/` | unit tests and `Screenshots.kt` |
@@ -134,7 +157,7 @@ memory: 4K is the default; 8K or 16K need more RAM, and the model reloads to use
 
 ## Building
 
-Needs JDK 17, the Android SDK (platform 35) and NDK 27.2.12479018 (Gradle installs it).
+Builds on Linux, for the phone. Needs JDK 17 or 21 (Rocky and RHEL 10 have 21), the Android SDK (platform 35) and NDK 27.2.12479018 (Gradle installs it).
 
 ```bash
 git clone https://github.com/The-Cate-Tech/phosphor-u.git

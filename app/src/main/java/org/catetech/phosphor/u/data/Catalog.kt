@@ -12,8 +12,9 @@ import java.net.URL
 data class CatalogEntry(val name: String, val about: String, val repo: String, val file: String,
                         val approxGb: Double, val gated: Boolean = false,
                         val sha256: String? = null,  // checked after the download when known
+                        val revision: String = "main",       // the exact upload the checksum is of
                         val starter: Boolean = false) {
-    val url get() = "https://huggingface.co/$repo/resolve/main/$file"
+    val url get() = "https://huggingface.co/$repo/resolve/$revision/$file"
     val page get() = "https://huggingface.co/$repo"
 }
 
@@ -28,16 +29,24 @@ object Catalog {
                      "llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF",
                      "gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", 3.4,
                      sha256 = "b458a896b652de933a587a660c21a4b2516f936934db328ae44bbad7a4518ac5",
-                     starter = true),
+                     revision = "e16997210b96c34c4dbd61a452765819db5f0c0e", starter = true),
         CatalogEntry("Qwen3 1.7B", "llama.cpp · thinks, with an off switch · quick on any phone",
-                     "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 1.8),
+                     "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 1.8,
+                     sha256 = "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+                     revision = "90862c4b9d2787eaed51d12237eafdfe7c5f6077"),
         CatalogEntry("Qwen3 4B", "llama.cpp · thinks, with an off switch · smarter, needs 8 GB RAM",
-                     "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 2.5),
+                     "Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 2.5,
+                     sha256 = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+                     revision = "bc640142c66e1fdd12af0bd68f40445458f3869b"),
         CatalogEntry("Gemma 3 4B", "llama.cpp · Google's chat model · no thinking",
-                     "unsloth/gemma-3-4b-it-GGUF", "gemma-3-4b-it-Q4_K_M.gguf", 2.5),
+                     "unsloth/gemma-3-4b-it-GGUF", "gemma-3-4b-it-Q4_K_M.gguf", 2.5,
+                     sha256 = "04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19",
+                     revision = "5a3566e716d80f709ed7b79817eaf7733d2a1fce"),
         CatalogEntry("Qwen2.5 1.5B (LiteRT)", "LiteRT-LM · runs on the GPU",
                      "litert-community/Qwen2.5-1.5B-Instruct",
-                     "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm", 1.6),
+                     "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm", 1.6,
+                     sha256 = "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e",
+                     revision = "60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b"),
         CatalogEntry("Gemma 3 1B (LiteRT)", "LiteRT-LM · GPU · Google asks you to accept its licence on the page",
                      "litert-community/Gemma3-1B-IT", "gemma3-1b-it-int4.litertlm", 0.6, gated = true),
     )
@@ -46,6 +55,32 @@ object Catalog {
 /** Downloads a file into the models folder, resuming a cut-off download. The only
  *  network call Phosphor U makes, and only when you tap Download. */
 object Downloader {
+    /** The server gave an answer that trying again won't change. */
+    class Refused(msg: String) : IOException(msg)
+
+    /** fetch, going on by itself when the connection drops: Android freezes an app that's
+     *  not on the screen, and Wi-Fi comes and goes. Any progress starts the count again. */
+    fun fetchPatiently(url: String, dest: File, progress: (done: Long, total: Long) -> Unit,
+                       cancelled: () -> Boolean, sha256: String? = null, waitMs: Long = 2_000) {
+        val part = File(dest.parentFile, dest.name + ".part")
+        var fails = 0
+        while (true) {
+            val before = part.length()
+            try {
+                return fetch(url, dest, progress, cancelled, sha256)
+            } catch (e: IOException) {
+                if (cancelled() || e is Refused) throw e
+                fails = if (part.length() > before) 1 else fails + 1
+                if (fails > 5) throw e
+                var left = waitMs * fails
+                while (left > 0) {
+                    if (cancelled()) throw e
+                    Thread.sleep(minOf(left, 200)); left -= 200
+                }
+            }
+        }
+    }
+
     fun fetch(url: String, dest: File, progress: (done: Long, total: Long) -> Unit,
               cancelled: () -> Boolean, sha256: String? = null) {
         val part = File(dest.parentFile, dest.name + ".part")
@@ -57,7 +92,7 @@ object Downloader {
             c.instanceFollowRedirects = false  // followed below, so https → https only
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
-            c.setRequestProperty("User-Agent", "PhosphorU/0.19 (https://github.com/The-Cate-Tech/phosphor-u)")
+            c.setRequestProperty("User-Agent", "PhosphorU/${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} (https://github.com/The-Cate-Tech/phosphor-u)")
             if (done > 0) c.setRequestProperty("Range", "bytes=$done-")
             val code = c.responseCode
             if (code in 300..399) {
@@ -68,11 +103,27 @@ object Downloader {
                 if (++hops > 8) throw IOException("too many redirects")
                 continue
             }
-            if (code == 401 || code == 403) throw IOException("Hugging Face wants you signed in for this one; open its page instead")
-            if (code == 416) { c.disconnect(); break }  // already complete
+            if (code == 401 || code == 403) throw Refused("Hugging Face wants you signed in for this one; open its page instead")
+            if (code == 416) {  // nothing after what's here: complete, unless the file changed
+                val whole = c.getHeaderField("Content-Range")?.substringAfter("*/", "")?.toLongOrNull()
+                c.disconnect()
+                if (whole != null && whole != done) {
+                    part.delete()
+                    throw IOException("the file changed on the server; starting it again")
+                }
+                break
+            }
+            if (code in 400..499 && code != 408 && code != 429) throw Refused("the server said $code")
             if (code != 200 && code != 206) throw IOException("the server said $code")
             if (code == 200) done = 0  // no resume: start over
-            val total = done + c.getHeaderFieldLong("Content-Length", -1L).let { if (it < 0) 0 else it }
+            val length = c.getHeaderFieldLong("Content-Length", -1L)
+            val total = if (length < 0) 0 else done + length
+            val free = part.parentFile!!.usableSpace
+            if (length > 0 && free in 1 until length + (200L shl 20)) {
+                c.disconnect()
+                throw Refused("it needs %.1f GB free, and the phone has %.1f GB".format((length + (200L shl 20)) / 1e9, free / 1e9))
+            }
+            progress(done, total)
             c.inputStream.use { input ->
                 java.io.FileOutputStream(part, code == 206).use { out ->
                     val buf = ByteArray(1 shl 16)
@@ -97,7 +148,7 @@ object Downloader {
             val got = sha256Of(part, cancelled)
             if (!got.equals(sha256, ignoreCase = true)) {
                 part.delete()
-                throw IOException("the download doesn't match its checksum (it's been deleted); try again")
+                throw Refused("the download doesn't match its checksum (it's been deleted); try again")
             }
         }
         if (!part.renameTo(dest)) throw IOException("couldn't finish writing ${dest.name}")

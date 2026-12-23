@@ -62,16 +62,17 @@ class LiteRtEngine : ChatEngine {
                           onPiece: (String, String) -> Unit): GenResult {
         val e = engine ?: return GenResult("error", error = "No model is loaded.")
         val fit = fitHistory(history, system, context, opts.maxTokens)
-        val question = fit.lastOrNull()?.takeIf { it.role == "user" }
+        val question = fit.messages.lastOrNull()?.takeIf { it.role == "user" }
             ?: return GenResult("error", error = "Nothing to answer.")
-        val before = fit.dropLast(1)
-        val start = history.size - fit.size  // where what fits begins: later when older ones drop out
+        val before = fit.messages.dropLast(1)
+        val start = fit.start  // where what fits begins: later when older ones drop out
         val key = "$chatId|${system.hashCode()}|${opts.temperature}|${opts.topP}"
         // same chat, the conversation holds everything before the question, and nothing has had
         // to drop out since (a scene's first line never goes in: it starts later from the outset):
         // send only the question. Otherwise start it again from what fits.
         if (conv == null || key != convKey || convLen != history.size - 1 || start != convStart) {
             conv?.close()
+            conv = null  // if making the next one fails, a closed one isn't used again
             conv = e.createConversation(ConversationConfig(
                 systemInstruction = if (system.isNotBlank()) Contents.of(system) else null,
                 initialMessages = before.map {
@@ -87,6 +88,7 @@ class LiteRtEngine : ChatEngine {
         val done = CountDownLatch(1)
         var error: String? = null
         var pieces = 0
+        val limit = java.util.concurrent.atomic.AtomicBoolean(false)
         val split = ThinkSplitter(onPiece)
         val t0 = System.nanoTime()
         c.sendMessageAsync(question.content, object : MessageCallback {
@@ -94,26 +96,32 @@ class LiteRtEngine : ChatEngine {
                 message.channels["thought"]?.takeIf { it.isNotEmpty() }?.let { onPiece("thought", it) }
                 val text = message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
                 if (text.isNotEmpty()) {
-                    pieces++
+                    if (++pieces > opts.maxTokens) { limit.set(true); return }  // it has no limit of its own
                     split.feed(text)
                 }
             }
             override fun onDone() { done.countDown() }
             override fun onError(throwable: Throwable) {
-                if (!stopping) error = throwable.message ?: throwable.toString()
+                if (!stopping && !limit.get()) error = throwable.message ?: throwable.toString()
                 done.countDown()
             }
         })
-        done.await()
+        // cancelled from here, not from inside its own callback
+        var told = false
+        while (!done.await(50, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (limit.get() && !told) { told = true; c.cancelProcess() }
+        }
+        val tooLong = limit.get()
         split.flush()
         val secs = (System.nanoTime() - t0) / 1e9
         convLen = history.size + 1  // the question and the answer are in it now
-        if (stopping) {
+        if (stopping || tooLong) {
             conv?.close()  // a cut-off answer leaves it half-written: start again next time
             conv = null
         }
         return when {
             stopping -> GenResult("stopped", genTokens = pieces, genS = secs)
+            tooLong -> GenResult("length", genTokens = opts.maxTokens, genS = secs)
             error != null -> GenResult("error", error = "LiteRT-LM: $error").also { conv?.close(); conv = null }
             else -> GenResult("eos", genTokens = pieces, genS = secs)
         }

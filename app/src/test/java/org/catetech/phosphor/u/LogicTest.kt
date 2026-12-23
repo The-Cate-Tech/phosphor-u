@@ -36,11 +36,11 @@ class LogicTest {
         val h = (1..10).flatMap { listOf(Msg("user", "$it $long"), Msg("assistant", "a$it $long")) } +
             Msg("user", "the question")
         val fit = fitHistory(h, "be brief", context = 2048, maxTokens = 512)
-        assertEquals("the question", fit.last().content)
-        assertEquals("user", fit.first().role)  // never starts with an orphaned answer
-        assertTrue(fit.size in 2..4)
+        assertEquals("the question", fit.messages.last().content)
+        assertEquals("user", fit.messages.first().role)  // never starts with an orphaned answer
+        assertTrue(fit.messages.size in 2..4)
         // a single message larger than the context is still sent (the engine says it's too long)
-        assertEquals(1, fitHistory(listOf(Msg("user", "x".repeat(50_000))), "", 2048, 512).size)
+        assertEquals(1, fitHistory(listOf(Msg("user", "x".repeat(50_000))), "", 2048, 512).messages.size)
     }
 
     @Test fun theEngineSaysHowItEnded() {

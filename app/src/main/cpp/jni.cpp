@@ -97,13 +97,17 @@ JNIEXPORT jboolean JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_templ
     return eng(h)->template_thinks();
 }
 
+JNIEXPORT jint JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_nCtx(JNIEnv *, jclass, jlong h) {
+    return eng(h)->n_ctx();
+}
+
 JNIEXPORT void JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_stop(JNIEnv *, jclass, jlong h) {
     eng(h)->stop();
 }
 
 // roles/contents: the conversation; sink: an object with
 //   void piece(String kind, String text)
-// returns "stop_reason|prompt_tokens|reused|gen_tokens|prompt_s|gen_s"
+// returns "stop_reason|prompt_tokens|reused|gen_tokens|prompt_s|gen_s|why it failed"
 JNIEXPORT jstring JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_generate(
         JNIEnv * env, jclass, jlong h, jobjectArray roles, jobjectArray contents, jfloat temp,
         jfloat top_p, jint top_k, jint max_tokens, jstring thinking, jobject sink) {
@@ -152,7 +156,7 @@ JNIEXPORT jstring JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_genera
     char buf[160];
     snprintf(buf, sizeof(buf), "%s|%d|%d|%d|%.3f|%.3f", s.stop_reason.c_str(), s.prompt_tokens,
              s.reused_tokens, s.gen_tokens, s.prompt_s, s.gen_s);
-    return env->NewStringUTF(buf);
+    return jstr(env, std::string(buf) + "|" + s.error);
 }
 
 }  // extern "C"

@@ -48,6 +48,8 @@ target_include_directories(u_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(ANDROID)
     add_library(phosphor_u SHARED jni.cpp)
     target_link_libraries(phosphor_u PRIVATE u_engine android log)
+    # phones with 16 KB memory pages (Android 15 on) refuse a library aligned to 4 KB
+    target_link_options(phosphor_u PRIVATE "-Wl,-z,max-page-size=16384")
 else()
     add_executable(u_host_test test/host_test.cpp)
     target_link_libraries(u_host_test PRIVATE u_engine)

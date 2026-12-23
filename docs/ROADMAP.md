@@ -8,7 +8,17 @@
   opens it, LiteRT-LM is the way in, and Phosphor U already runs LiteRT-LM on
   the GPU.
 
+## Next, when asked for
+
+- **Downloads with the app closed.** Needs Android's foreground service and permission to
+  show a notification: two more permissions, so it's a decision and not a detail.
+- **Speech in other languages.** Moonshine Base is English only.
+- **A lock on the app** (fingerprint or face), and an encrypted backup.
+
 ## Not planned
+
+- RPM, Flatpak or AppImage packages. Phosphor U is an Android app; on Linux the app that
+  runs models on the computer is [Phosphor](https://github.com/The-Cate-Tech/phosphor).
 
 - Google Play services, an account, analytics or crash reporting. Phosphor U
   stays usable on GrapheneOS with nothing leaving the phone.
