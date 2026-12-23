@@ -262,6 +262,11 @@ closed on Gemma; and the ViewModel is run whole, with a stand-in for the model.
 that may throw. One that isn't caught at the border ends the whole app, so the engine
 catches them and gives a reason instead.
 
+**Libraries come from Google's mirror of Maven Central first (0.20.0).** Maven Central
+limits how much cloud machines may fetch, and a build of 0.20.0 failed on it. The mirror
+holds the same files, and Central is still there when something isn't on it. A release
+that can't be built because a server is busy isn't a release.
+
 ## Its own repository (0.18.6)
 
 **Moved out of Phosphor's repository, with its whole history.** Until 0.18.5 the app was
