@@ -52,6 +52,22 @@ object Catalog {
     )
 }
 
+/** Phosphor Pixel's sprite model, fetched when you first ask for sprites. Not in the APK: its
+ *  licence is MIT, but the pictures it learned from were made with Krea 2, which has terms of
+ *  its own (docs/LICENSING.md). */
+object PixelCatalog {
+    private const val REPO = "AnticPan/mini-pixel-art"
+    private const val AT = "bd954d7888f863e37a6af8846bb523bf6aec214f"
+    const val PAGE = "https://huggingface.co/$REPO"
+    const val MODEL = "model.onnx"; const val WORDS = "vocab.json"; const val COLOURS = "palette.bin"
+    class Part(val name: String, path: String, val bytes: Long, val sha256: String) { val url = "https://huggingface.co/$REPO/resolve/$AT/$path" }
+    val parts = listOf(
+        Part(WORDS, "vocab.json", 192_974, "a4568a00cc140e9b321f26a31bbed91dd15e9a664fa3f65b90e269d228456178"),
+        Part(COLOURS, "palette.bin", 12_291, "c847f2c7a43df1354a77813c5dc68a2cefbcac211b0ac4159d7d91480a990650"),
+        Part(MODEL, "m-p1/model.onnx", 17_670_779, "9463bbafc304d173488a736bfc1dac7c407883d8b792a5968fdb40637428e747"))
+    fun ready(dir: File) = parts.all { File(dir, it.name).length() == it.bytes }
+}
+
 /** Downloads a file into the models folder, resuming a cut-off download. The only
  *  network call Phosphor U makes, and only when you tap Download. */
 object Downloader {

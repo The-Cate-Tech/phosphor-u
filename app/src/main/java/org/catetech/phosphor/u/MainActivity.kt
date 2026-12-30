@@ -6,12 +6,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import org.catetech.phosphor.u.ui.App
 import org.catetech.phosphor.u.ui.PhosphorTheme
 
 class MainActivity : ComponentActivity() {
-    private val vm: UViewModel by viewModels()
+    private val vm by lazy { theViewModel() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,9 +24,15 @@ class MainActivity : ComponentActivity() {
         shared(intent)
     }
 
-    /** Text from another app's Share: it only ever becomes a draft. */
+    /** Text from another app's Share only ever becomes a draft; a file, one to ask about. */
     private fun shared(i: android.content.Intent?) {
-        if (i?.action != android.content.Intent.ACTION_SEND || i.type?.startsWith("text/") != true) return
+        if (i?.action != android.content.Intent.ACTION_SEND) return
+        val file = androidx.core.content.IntentCompat.getParcelableExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        if (file != null) {
+            // only a file another app hands over: never a path of this app's own
+            if (file.scheme == "content" && file.authority != "$packageName.files") vm.receiveFile(file)
+            return
+        }
         i.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.let { vm.receive(it.toString()) }
     }
 

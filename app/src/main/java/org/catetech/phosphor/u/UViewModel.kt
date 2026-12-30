@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,13 +23,16 @@ import org.catetech.phosphor.u.data.CatalogEntry
 import org.catetech.phosphor.u.data.Character
 import org.catetech.phosphor.u.data.Characters
 import org.catetech.phosphor.u.data.Chat
+import org.catetech.phosphor.u.data.Docs
 import org.catetech.phosphor.u.data.Downloader
 import org.catetech.phosphor.u.data.Handoff
 import org.catetech.phosphor.u.data.ModelFile
 import org.catetech.phosphor.u.data.Msg
+import org.catetech.phosphor.u.data.PdfText
 import org.catetech.phosphor.u.data.Persona
 import org.catetech.phosphor.u.data.Personas
 import org.catetech.phosphor.u.data.Settings
+import org.catetech.phosphor.u.data.Source
 import org.catetech.phosphor.u.data.Store
 import org.catetech.phosphor.u.engine.ChatEngine
 import org.catetech.phosphor.u.engine.GenOptions
@@ -59,6 +63,10 @@ data class UState(
     val described: String = "",
     val thinks: Boolean = false,
     val settings: Settings = Settings(),
+    val context: Int = 4096,               // what the loaded model really holds
+    val started: Boolean = false,          // the last model has been found, or there is none
+    val working: String? = null,           // the model is busy with something that isn't a chat
+    val reading: String? = null,           // a file being read, to ask about
     val downloads: Map<String, Float> = emptyMap(),  // file -> 0..1 (or -1 unknown)
     val partials: Map<String, Long> = emptyMap(),    // half-finished downloads: file -> bytes here
     val importing: String? = null,
@@ -73,7 +81,7 @@ data class UState(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class UViewModel(app: Application, preview: UState?,
+class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = null,
                  // the tests put a stand-in here; the app always uses the two real ones
                  private val engineFor: (ModelFile) -> ChatEngine = { if (it.kind == "gguf") LlamaEngine() else LiteRtEngine() },
 ) : AndroidViewModel(app) {
@@ -82,7 +90,7 @@ class UViewModel(app: Application, preview: UState?,
     // preview: the screens drawn with sample state, for the README's screenshots
     // (src/test/.../Screenshots.kt). The store is opened only when something reads or
     // writes it, which a preview never does, so nothing on the phone is touched.
-    private val store by lazy { Store(app.filesDir) }
+    internal val store by lazy { Store(app.filesDir) }
     private val _s = MutableStateFlow(preview ?: UState())
     val state: StateFlow<UState> = _s
     // every engine call runs on this one thread: llama.cpp and LiteRT-LM are not
@@ -90,13 +98,14 @@ class UViewModel(app: Application, preview: UState?,
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "phosphor-u-engine") }
     private val engineDispatcher = worker.asCoroutineDispatcher()
     private var engine: ChatEngine? = null
-    private val ears by lazy { Ears(app) }
+    internal val ears by lazy { Ears(app) }
     val speaker by lazy { Speaker(app) }
+    val tools = Tools(this, toolsPreview)
     private val cancelDownloads = java.util.concurrent.ConcurrentHashMap<String, AtomicBoolean>()
 
     // Reading and writing files happens here, one thing at a time and in order, never on the
     // screen's thread. It outlives the screen, so the last thing you did is still saved.
-    private val files = Dispatchers.IO.limitedParallelism(1)
+    internal val files = Dispatchers.IO.limitedParallelism(1)
     private val filing = CoroutineScope(SupervisorJob() + files)
 
     /** What you're writing in each chat, kept when you look at another screen. */
@@ -107,10 +116,11 @@ class UViewModel(app: Application, preview: UState?,
     private fun start(app: Application) {
         speaker.onTrouble = { fail("The voice couldn't start ($it). Answers still show as text.") }
         viewModelScope.launch {
-            val s = withContext(files) { store.tidy(); store.settings() }
+            val s = withContext(files) { store.tidy(); store.dropLooseDocs(); store.settings() }
             _s.update { it.copy(settings = s, lastCrash = CrashLog.take(app)) }
             speaker.speed = s.speed  // the reading speed you set, from the first answer on
             refreshNow()
+            tools.refresh()
             // the app ended while this model was loading: loading it by itself again could
             // end it every time it's opened
             val stuck = withContext(files) { store.wasLoading().also { store.clearLoading() } }
@@ -122,6 +132,7 @@ class UViewModel(app: Application, preview: UState?,
                     "itself. The phone may have run out of memory: try a smaller model, or less context in " +
                     "Settings. To try it again, tap it under Models.")
             }
+            _s.update { it.copy(started = true) }
         }
     }
 
@@ -138,28 +149,33 @@ class UViewModel(app: Application, preview: UState?,
     }
 
     /** Save something, then show it. A full phone says so; it never ends the app. */
-    private fun save(what: () -> Unit) {
+    private fun save(what: () -> Unit) = saving(what) { refreshNow() }
+
+    internal fun saving(what: () -> Unit, then: suspend () -> Unit = {}) {
         filing.launch {
             try { what() } catch (e: java.io.IOException) {
                 fail("Couldn't save that: ${e.message}. Is the phone's storage full?")
             }
-            refreshNow()
+            then()
         }
     }
 
     fun go(screen: String) {
         if (screen != "chat" && _s.value.talking) endTalk()  // Talk belongs to the chat on screen
+        if (screen != "dump" && tools.state.value.dump != null) tools.endDump()
+        if (_s.value.screen == "pixel" && screen != "pixel") tools.leavePixel()
         _s.update { it.copy(screen = screen) }
     }
     fun dismissError() = _s.update { it.copy(error = null) }
     fun dismissCrash() = _s.update { it.copy(lastCrash = null) }
     fun dismissNotice() = _s.update { it.copy(notice = null) }
-    private fun fail(msg: String) = _s.update { it.copy(error = msg) }
+    internal fun tell(msg: String) = _s.update { it.copy(notice = msg) }
+    internal fun fail(msg: String) = _s.update { it.copy(error = msg) }
 
     // ------------------------------------------------------------ models
     fun load(m: ModelFile) {
         if (_s.value.loading != null) return
-        if (_s.value.live != null) {
+        if (_s.value.live != null || _s.value.working != null) {
             _s.update { it.copy(notice = "It's still answering. Stop the answer first, then change models.") }
             return
         }
@@ -184,12 +200,13 @@ class UViewModel(app: Application, preview: UState?,
             }
             val (desc, thinks) = withContext(engineDispatcher) { engine?.describe().orEmpty() to (engine?.thinks() == true) }
             saveSettings(_s.value.settings.copy(model = m.id))
-            _s.update { it.copy(loading = null, loaded = m, described = desc, thinks = thinks) }
+            val holds = withContext(engineDispatcher) { engine?.context() } ?: _s.value.settings.context
+            _s.update { it.copy(loading = null, loaded = m, described = desc, thinks = thinks, context = holds) }
         }
     }
 
     fun unload() = viewModelScope.launch {
-        if (_s.value.live != null || _s.value.loading != null) {
+        if (_s.value.live != null || _s.value.loading != null || _s.value.working != null) {
             _s.update { it.copy(notice = "Not while it's answering or loading.") }
             return@launch
         }
@@ -200,7 +217,7 @@ class UViewModel(app: Application, preview: UState?,
 
     fun deleteModel(m: ModelFile) {
         val loadedNow = _s.value.loaded?.id == m.id
-        if (loadedNow && _s.value.live != null) {
+        if (loadedNow && (_s.value.live != null || _s.value.working != null)) {
             fail("${m.name} is answering right now. Stop the answer first, then delete it.")
             return
         }
@@ -311,7 +328,7 @@ class UViewModel(app: Application, preview: UState?,
         if (_s.value.talking && _s.value.chat?.id == c.id) endTalk()
         if (_s.value.chat?.id == c.id) _s.update { it.copy(chat = null, screen = "chats") }
         draft(c.id, "")
-        save { store.delete(c) }
+        save { store.delete(c); if (c.doc.isNotEmpty()) store.docs.delete(c.doc) }
     }
 
     fun renameChat(c: Chat, title: String) {
@@ -330,6 +347,58 @@ class UViewModel(app: Application, preview: UState?,
         _s.update { it.copy(chat = c, screen = "chat") }
     }
 
+    /** A file from another app: a new chat about it. */
+    fun receiveFile(uri: Uri) {
+        if (_s.value.talking) endTalk()
+        _s.update { it.copy(chat = Chat(id = store.newId()), screen = "chat") }
+        attach(uri)
+    }
+
+    /** A file to ask about, in the chat on screen: its text is read once and kept with the chat. */
+    fun attach(uri: Uri) {
+        val chat = _s.value.chat ?: return
+        if (_s.value.reading != null) return
+        val cr = getApplication<Application>().contentResolver
+        _s.update { it.copy(reading = "the file") }
+        viewModelScope.launch(Dispatchers.IO) {
+            var name = "file"
+            try {
+                cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) name = it.getString(0) ?: name }
+                name = name.replace(Regex("[\\p{Cntrl}\"]"), " ").take(120)
+                _s.update { it.copy(reading = name) }
+                val bytes = (cr.openInputStream(uri) ?: throw java.io.IOException("Android wouldn't open it")).use { readUpTo(it, Docs.MAX_FILE, "it's bigger than 50 MB") }
+                val doc = Docs.read(store.newId(), name, bytes) { PdfText.pages(getApplication(), it) }
+                withContext(files) { store.docs.save(doc) }
+                withContext(Dispatchers.Main) {
+                    val old = _s.value.chat?.takeIf { it.id == chat.id }
+                    if (old == null) return@withContext  // you've gone to another chat: the start-up tidy drops it
+                    updateChat { it.copy(doc = doc.id, docName = doc.name, title = if (it.title == "New chat") doc.name else it.title) }
+                    if (old.doc.isNotEmpty()) save { store.docs.delete(old.doc) }
+                    _s.update { it.copy(notice = if (doc.paged) "Read ${doc.pages.size} page${if (doc.pages.size == 1) "" else "s"}. Ask away." else "Read it. Ask away.") }
+                }
+            } catch (t: Throwable) { fail("Couldn't read $name: ${t.message ?: t}") }
+            _s.update { it.copy(reading = null) }
+        }
+    }
+
+    fun detach() {
+        val old = _s.value.chat?.doc.orEmpty()
+        if (old.isEmpty() || _s.value.live != null) return
+        updateChat { it.copy(doc = "", docName = "") }
+        save { store.docs.delete(old) }
+    }
+
+    private fun readUpTo(i: java.io.InputStream, most: Int, tooBig: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(1 shl 16)
+        while (true) {
+            val n = i.read(buf)
+            if (n < 0) return out.toByteArray()
+            out.write(buf, 0, n)
+            if (out.size() > most) throw java.io.IOException(tooBig)
+        }
+    }
+
     /** A chat or a story as Markdown: a story in the form Phosphor on the computer loads. */
     fun asMarkdown(c: Chat): String {
         val ch = character(c.character)
@@ -337,7 +406,7 @@ class UViewModel(app: Application, preview: UState?,
                else Handoff.chat(c.title, persona(c.persona).name, c.messages)
     }
 
-    private fun writeTo(uri: Uri, done: String, write: (java.io.OutputStream) -> String?) {
+    internal fun writeTo(uri: Uri, done: String, write: (java.io.OutputStream) -> String?) {
         val cr = getApplication<Application>().contentResolver
         filing.launch {
             try {
@@ -360,7 +429,8 @@ class UViewModel(app: Application, preview: UState?,
             try {
                 val r = (cr.openInputStream(uri) ?: throw java.io.IOException("Android wouldn't open it")).use { Backup.read(store, it) }
                 _s.update { it.copy(notice = "Restored ${r.chats} chats, ${r.personas} personalities and ${r.characters} " +
-                    "characters. What was already here is still here.") }
+                    "characters" + (if (r.others > 0) ", and ${r.others} brain dumps, pictures and actions" else "") + ". What was already here is still here.") }
+                tools.refresh()
             } catch (t: Throwable) { fail("Couldn't restore that: ${t.message}") }
             refreshNow()
         }
@@ -440,9 +510,48 @@ class UViewModel(app: Application, preview: UState?,
     /** Why a question can't be asked now, or null when it can. */
     private fun notReady(): String? = when {
         _s.value.loading != null -> "The model is still loading. Try again in a moment."
+        _s.value.working != null -> "The model is busy with ${_s.value.working}. Try again when it's done, or stop that first."
         engine == null || _s.value.loaded == null -> "No model is loaded. Pick one under Models."
         else -> null
     }
+
+    /** The model has loaded, or it's clear that there's none to load. */
+    internal suspend fun settled() { _s.first { it.started && it.loading == null } }
+
+    @Volatile private var onceStop = false
+    private var onceCount = 0
+
+    /** One question outside any chat (an action, a brain dump, a drawing): the same model, one
+     *  thing at a time. what: said to someone who asks for something else meanwhile. */
+    internal suspend fun askOnce(what: String, system: String, text: String, opts: GenOptions, onPiece: (String) -> Unit): GenResult {
+        settled()
+        if (_s.value.live != null) return GenResult("error", error = "The model is answering in a chat. Try again when it's done.")
+        notReady()?.let { return GenResult("error", error = it) }
+        onceStop = false
+        _s.update { it.copy(working = what) }
+        val n = ++onceCount
+        try {
+            return withContext(engineDispatcher + kotlinx.coroutines.NonCancellable) {
+                val e = engine
+                if (onceStop) GenResult("stopped") else if (e == null) GenResult("error", error = "No model is loaded.")
+                else try {
+                    val pending = StringBuilder(); var shown = 0L
+                    val r = e.generate("once-$n", system, listOf(Msg("user", text)), opts) { kind, piece ->
+                        if (onceStop) e.stop()
+                        if (kind != "thought") {
+                            pending.append(piece)
+                            val now = System.nanoTime() / 1_000_000
+                            if (now - shown >= 50) { shown = now; onPiece(pending.toString()); pending.clear() }
+                        }
+                    }
+                    if (pending.isNotEmpty()) onPiece(pending.toString())
+                    if (onceStop) r.copy(stop = "stopped", error = "") else r
+                } catch (t: Throwable) { GenResult("error", error = t.message ?: t.toString()) }
+            }
+        } finally { _s.update { it.copy(working = null) } }
+    }
+
+    internal fun stopOnce(what: String) { if (_s.value.working == what) { onceStop = true; engine?.stop() } }
 
     /** true when it's on its way; false leaves what you wrote where it was. */
     fun send(text: String): Boolean {
@@ -471,7 +580,7 @@ class UViewModel(app: Application, preview: UState?,
     }
 
     /** The answer ran out of room: ask it to go on, in plain sight. */
-    fun goOn() { send("Go on from where you stopped.") }
+    fun goOn() { send(GO_ON) }
 
     /** Take your last message back into the box to change it. The chat as it was stays
      *  saved until you send the new one. */
@@ -493,9 +602,10 @@ class UViewModel(app: Application, preview: UState?,
         val p = persona(question.persona)
         val ch = character(question.character)
         // character mode: the character's instructions and dials; otherwise the personality's
-        val system = if (ch != null) Characters.prompt(ch, question.memory, aloud()) else p.prompt
+        val asksFile = ch == null && question.doc.isNotEmpty()
+        val system = if (ch != null) Characters.prompt(ch, question.memory, aloud()) else if (asksFile) Docs.SYSTEM else p.prompt
         val voice = ch?.voice ?: p.voice
-        val opts = GenOptions(ch?.temperature ?: p.temperature, p.topP, 40, ch?.maxTokens ?: p.maxTokens,
+        val opts = GenOptions(ch?.temperature ?: if (asksFile) 0.2f else p.temperature, p.topP, 40, ch?.maxTokens ?: p.maxTokens,
                               question.thinking.ifBlank { if (ch != null) "off" else p.thinking })
         val asked = question.copy(updated = System.currentTimeMillis())
         stopAsked = false
@@ -505,11 +615,48 @@ class UViewModel(app: Application, preview: UState?,
             val thought = StringBuilder()
             val answer = StringBuilder()
             var shown = 0L
-            val result = withContext(engineDispatcher) {
+            // a chat about a file: the model gets the passages that bear on the question with it.
+            // They go into this one turn and not into the chat, or a few questions would fill it.
+            var sources = emptyList<Source>()
+            var read = ""
+            var given = asked.messages
+            var lost = false
+            if (asksFile) withContext(Dispatchers.Default) {
+                val doc = withContext(files) { store.docs.get(asked.doc) }
+                val at = given.indexOfLast { it.role == "user" }
+                if (doc == null) lost = true
+                else if (at >= 0) {
+                    val q = given[at].content
+                    val before = given.take(at)
+                    if (q == GO_ON) before.lastOrNull { it.sources.isNotEmpty() }?.let { sources = it.sources; read = it.read }
+                    if (sources.isEmpty()) {
+                        val room = _s.value.context * 45 / 100
+                        val last = before.lastOrNull { it.role == "user" }?.content.orEmpty()
+                        val others = StringBuilder()
+                        if (!Docs.aboutAll(q) && !Docs.readWhole(doc, room)) {
+                            _s.update { it.copy(live = Live(asked.id, status = "searching the file…")) }
+                            withContext(engineDispatcher) { if (!stopAsked) runCatching {
+                                engine?.generate("words-${System.nanoTime()}", Docs.WORDS_SYSTEM, listOf(Msg("user", (if (last.isEmpty()) "" else "Before: ${last.take(300)}\n") + "Question: ${q.take(600)}")),
+                                    GenOptions(0.2f, 0.95f, 40, Docs.WORDS_ROOM, "off")) { kind, piece -> if (stopAsked) engine?.stop(); if (kind != "thought") others.append(piece) }
+                            } }
+                            _s.update { it.copy(live = Live(asked.id, status = "reading…")) }
+                        }
+                        val f = Docs.find(doc, q, last, room, others.toString())
+                        sources = Docs.sources(doc, f)
+                        read = when (f.how) {
+                            Docs.How.ALL -> "It read the whole file."
+                            Docs.How.MATCHED -> "It read ${f.passages.size} of the file's ${f.total} parts: the ones with your question's words."
+                            Docs.How.SAMPLED -> "It read ${f.passages.size} of the file's ${f.total} parts, spread through it. The rest it hasn't seen."
+                        }
+                    }
+                    given = before + given[at].copy(content = Docs.ask(doc, sources, q))
+                }
+            }
+            val result = if (lost) GenResult("error", error = "The file's text isn't on the phone any more. Add the file again.") else withContext(engineDispatcher) {
                 val e = engine
                 if (stopAsked) GenResult("stopped") else if (e == null) GenResult("error", error = "No model is loaded.")
                 else try {
-                    e.generate(asked.id, system, asked.messages, opts) { kind, piece ->
+                    e.generate(if (asksFile) "${asked.id}#${asked.messages.size}-${System.nanoTime()}" else asked.id, system, given, opts) { kind, piece ->
                         if (stopAsked) e.stop()  // a stop pressed before the engine had begun
                         if (kind == "thought") thought.append(piece) else {
                             answer.append(piece)
@@ -531,7 +678,8 @@ class UViewModel(app: Application, preview: UState?,
             if (stopped) speaker.hush() else if (aloud()) speaker.finish(voice)
             val reply = Msg("assistant", answer.toString().trim(), thought.toString().trim(),
                             stats = result.summary(), stopped = stopped,
-                            cut = if (!stopped && result.stop in setOf("length", "context") && result.genTokens > 0) result.stop else "")
+                            cut = if (!stopped && result.stop in setOf("length", "context") && result.genTokens > 0) result.stop else "",
+                            sources = sources, read = read)
             val new = if (reply.content.isNotEmpty() || reply.thought.isNotEmpty()) listOf(reply) else instead
             // the chat as it is now, not as it was when asked: its name, story memory or
             // personality may have been changed while this was written
@@ -558,7 +706,8 @@ class UViewModel(app: Application, preview: UState?,
         // a Talk just ended may still be closing its microphone (a window, 32 ms): never two
         if (s.talking || s.listening || s.chat == null || talkJob?.isActive == true) return
         notReady()?.let { fail(it); return }
-        if (!holdSound()) {
+        if (tools.state.value.dump != null) return
+        if (!holdSound { if (_s.value.talking) { endTalk(); _s.update { it.copy(notice = "Talk ended: another app needed the sound.") } } }) {
             fail("Another app is using the sound (a call?). Try Talk again when it's done.")
             return
         }
@@ -621,22 +770,20 @@ class UViewModel(app: Application, preview: UState?,
     private val audio by lazy { getApplication<Application>().getSystemService(android.media.AudioManager::class.java) }
     private var sound: android.media.AudioFocusRequest? = null
 
-    private fun holdSound(): Boolean {
+    internal fun holdSound(lost: () -> Unit): Boolean {
         val r = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setOnAudioFocusChangeListener { change ->
                 if (change == android.media.AudioManager.AUDIOFOCUS_LOSS ||
-                    change == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) viewModelScope.launch(Dispatchers.Main) {
-                    if (_s.value.talking) { endTalk(); _s.update { it.copy(notice = "Talk ended: another app needed the sound.") } }
-                }
+                    change == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) viewModelScope.launch(Dispatchers.Main) { lost() }
             }.build()
         val ok = audio.requestAudioFocus(r) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (ok) sound = r
         return ok
     }
 
-    private fun releaseSound() { sound?.let { audio.abandonAudioFocusRequest(it) }; sound = null }
+    internal fun releaseSound() { sound?.let { audio.abandonAudioFocusRequest(it) }; sound = null }
 
     fun endTalk() {
         ears.endConversation()
@@ -646,7 +793,7 @@ class UViewModel(app: Application, preview: UState?,
 
     // ------------------------------------------------------------ voice
     fun listen() {
-        if (_s.value.listening || _s.value.talking || _s.value.live != null) return
+        if (_s.value.listening || _s.value.talking || _s.value.live != null || tools.state.value.dump != null) return
         notReady()?.let { fail(it); return }
         speaker.hush()
         dropHeard = false
@@ -697,6 +844,11 @@ class UViewModel(app: Application, preview: UState?,
     /** The app went to the background: the microphone is never kept open behind your back. */
     fun backgrounded() {
         onScreen = false
+        // a brain dump is kept as you speak, so this ends the listening and loses nothing
+        if (tools.state.value.dump != null) viewModelScope.launch {
+            kotlinx.coroutines.delay(1_000)
+            if (!onScreen && tools.state.value.dump != null) tools.endDump()
+        }
         if (_s.value.listening) { dropHeard = true; stopListening() }  // held as you left: not sent
         // folding or unfolding hands the app from one display to the other, and it's off the
         // screen for a moment: that isn't leaving
@@ -710,6 +862,7 @@ class UViewModel(app: Application, preview: UState?,
     @Volatile private var onScreen = true
 
     override fun onCleared() {
+        tools.close()
         ears.endConversation()
         engine?.stop()
         worker.execute { engine?.unload() }
@@ -723,6 +876,7 @@ class UViewModel(app: Application, preview: UState?,
     init { if (preview == null) start(app) }
 
     companion object {
+        const val GO_ON = "Go on from where you stopped."
         const val MAX_CARD = 32 shl 20  // a card PNG is an image; 32 MB is far past any real one
 
         const val MAX_SHARED = 100_000  // characters from another app: more than any phone model holds

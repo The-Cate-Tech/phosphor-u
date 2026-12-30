@@ -46,8 +46,8 @@ target_link_libraries(u_engine PUBLIC llama-common llama)
 target_include_directories(u_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(ANDROID)
-    add_library(phosphor_u SHARED jni.cpp)
-    target_link_libraries(phosphor_u PRIVATE u_engine android log)
+    add_library(phosphor_u SHARED jni.cpp u_sprite.cpp)
+    target_link_libraries(phosphor_u PRIVATE u_engine android log dl)
     # phones with 16 KB memory pages (Android 15 on) refuse a library aligned to 4 KB
     target_link_options(phosphor_u PRIVATE "-Wl,-z,max-page-size=16384")
 else()

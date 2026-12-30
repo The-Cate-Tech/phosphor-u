@@ -10,6 +10,9 @@
 
 ## Next, when asked for
 
+- **Text from photos** (receipts, signs, scanned PDFs). Needs a second model.
+- **Better file search**, with a small embedding model.
+- **Pictures as character portraits.**
 - **Downloads with the app closed.** Needs Android's foreground service and permission to
   show a notification: two more permissions, so it's a decision and not a detail.
 - **Speech in other languages.** Moonshine Base is English only.

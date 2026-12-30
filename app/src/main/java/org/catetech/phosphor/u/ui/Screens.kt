@@ -100,6 +100,9 @@ fun App(vm: UViewModel) {
             "personas" -> PersonasScreen(vm, s)
             "characters" -> CharactersScreen(vm, s)
             "settings" -> SettingsScreen(vm, s)
+            "actions" -> ActionsScreen(vm)
+            "dump" -> DumpScreen(vm, s)
+            "pixel" -> PixelScreen(vm, s)
             else -> ChatsScreen(vm, s)
         } }
         if (s.screen != "chat") Credit() }  // a chat keeps the whole screen for the chat
@@ -145,12 +148,12 @@ private fun Credit() {
 }
 
 /** What a button made of a symbol says to TalkBack. */
-private fun Modifier.says(what: String) = this.semantics { contentDescription = what }
+internal fun Modifier.says(what: String) = this.semantics { contentDescription = what }
 
-private val KEEP = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)  // a stray tap mustn't lose your writing
+internal val KEEP = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)  // a stray tap mustn't lose your writing
 
 @Composable
-private fun TopBar(title: String, sub: String? = null, back: (() -> Unit)? = null,
+internal fun TopBar(title: String, sub: String? = null, back: (() -> Unit)? = null,
                    actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back, modifier = Modifier.says("Back")) { Text("‹", fontSize = 24.sp, color = Modern.label) }
@@ -166,7 +169,7 @@ private fun TopBar(title: String, sub: String? = null, back: (() -> Unit)? = nul
 }
 
 @Composable
-private fun Chip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false,
+internal fun Chip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false,
                  onClick: () -> Unit) {
     Text(label, color = if (!enabled) Modern.disabled else if (active) Modern.accent else Modern.label,
          fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -216,6 +219,15 @@ fun ChatsScreen(vm: UViewModel, s: UState) {
             Chip("☺ Personalities") { vm.go("personas") }
         }
         Spacer(Modifier.height(8.dp))
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) vm.receiveFile(uri) }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("🎙 Brain dump") { vm.go("dump") }
+            Chip("📄 Ask a file") { ask.launch(ASKABLE) }
+            Chip("▦ Pixel") { vm.go("pixel") }
+            Chip("✎ Actions") { vm.go("actions") }
+        }
+        Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = Modern.edge)
         // a few chats don't need a search box; many do
         if (s.chats.size > 7 || find.isNotEmpty()) OutlinedTextField(find, { find = it }, singleLine = true,
@@ -257,6 +269,10 @@ fun ChatsScreen(vm: UViewModel, s: UState) {
     }
     renaming?.let { c -> RenameDialog(c.title, { vm.renameChat(c, it); renaming = null }) { renaming = null } }
 }
+
+/** What Android's file picker offers to ask about. */
+internal val ASKABLE = arrayOf("application/pdf", "text/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/json", "application/xml", "application/x-sh", "application/octet-stream")
 
 /** ⋮ on a chat: rename it, keep it as a file, share it, delete it. */
 @Composable
@@ -335,6 +351,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
     var personaMenu by remember { mutableStateOf(false) }
     var memoryOpen by remember { mutableStateOf(false) }
     val ch = vm.character(chat.character)
+    val attach = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) vm.attach(uri) }
     var thinkMenu by remember { mutableStateOf(false) }
     // each chat opens at its own end, from the first frame
     val list = remember(chat.id) { LazyListState(maxOf(chat.messages.size - 1, 0), Int.MAX_VALUE / 2) }
@@ -382,7 +399,11 @@ fun ChatScreen(vm: UViewModel, s: UState) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
                    contentPadding = PaddingValues(12.dp)) {
-            if (chat.messages.isEmpty() && live == null) item {
+            if (chat.messages.isEmpty() && live == null && chat.doc.isNotEmpty()) item {
+                Text("Ask about ${chat.docName}. The model gets the parts of it that share your question's words, and you can see which under " +
+                     "each answer. Small models get things wrong: check what matters.", color = Modern.dim)
+            }
+            else if (chat.messages.isEmpty() && live == null) item {
                 Text("${ch?.name ?: persona.name}, on ${s.loaded?.name ?: "no model yet"}. Everything stays on this phone." +
                      (if (s.loaded == null) " Load a model under ⌬ Models first." else ""), color = Modern.dim)
             }
@@ -402,6 +423,12 @@ fun ChatScreen(vm: UViewModel, s: UState) {
             confirmButton = { TextButton(onClick = { deleting = false; vm.deleteChat(chat) }) { Text("Delete", color = Modern.red) } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
         if (renaming) RenameDialog(chat.title, { vm.renameChat(chat, it); renaming = false }) { renaming = false }
+        if (ch == null && (chat.doc.isNotEmpty() || s.reading != null)) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("📄 " + (s.reading?.let { "Reading $it…" } ?: chat.docName), color = if (s.reading != null) Modern.amber else Modern.accent, fontSize = 13.sp,
+                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (s.reading == null && s.live == null) Text("✕", color = Modern.label, fontSize = 15.sp, modifier = Modifier.says("Stop asking about this file")
+                .clip(CircleShape).clickable { vm.detach() }.padding(horizontal = 12.dp, vertical = 4.dp))
+        }
         // the personality and thinking chips give way first, so Talk and the speaker always fit
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false)) {
@@ -484,7 +511,10 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                     s.transcribing -> "Writing down what you said…"
                     busyElsewhere -> "Answering in another chat…"
                     else -> "Message"
-                }, color = Modern.dim) }, shape = RoundedCornerShape(20.dp))
+                }, color = Modern.dim) }, shape = RoundedCornerShape(20.dp),
+                trailingIcon = if (ch != null || text.isNotEmpty()) null else ({
+                    TextButton(onClick = { attach.launch(ASKABLE) }, enabled = s.reading == null && s.live == null, modifier = Modifier.says("Add a file to ask about")) { Text("📎", fontSize = 18.sp) }
+                }))
             Spacer(Modifier.width(8.dp))
             if (live != null) {
                 Button(onClick = vm::stop, shape = CircleShape, colors = ButtonDefaults.buttonColors(
@@ -531,7 +561,7 @@ private fun TalkPanel(vm: UViewModel, s: UState) {
 
 /** The screen stays on while this is showing: Talk, an answer being written, a download. */
 @Composable
-private fun StayAwake() {
+internal fun StayAwake() {
     val view = LocalView.current
     DisposableEffect(Unit) {
         val before = view.keepScreenOn
@@ -562,7 +592,7 @@ private fun MemoryDialog(name: String, memory: String, onSave: (String) -> Unit,
 
 /** A small word under a bubble that does something. */
 @Composable
-private fun Act(label: String, onClick: () -> Unit) = Text(label, color = Modern.label, fontSize = 12.sp,
+internal fun Act(label: String, onClick: () -> Unit) = Text(label, color = Modern.label, fontSize = 12.sp,
     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
 
 @Composable
@@ -607,6 +637,7 @@ private fun AiBubble(m: Msg?, live: Live?, onAgain: (() -> Unit)? = null, onMore
                 else -> "It filled the model's context."
             }
             if (why != null) Text(why, color = Modern.amber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            if (m.sources.isNotEmpty()) Sources(m.read, m.sources)
             if (m.stats.isNotBlank() || m.stopped) {
                 Text(listOfNotNull(m.stats.ifBlank { null }, if (m.stopped) "stopped" else null).joinToString(" · "),
                      color = Modern.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
@@ -621,7 +652,7 @@ private fun AiBubble(m: Msg?, live: Live?, onAgain: (() -> Unit)? = null, onMore
 }
 
 @Composable
-private fun Part(b: Block) {
+internal fun Part(b: Block) {
     when (b) {
         is Block.Words -> Row {
             if (b.bullet.isNotEmpty()) Text(b.bullet, color = Modern.dim, fontSize = 16.sp,
@@ -979,7 +1010,7 @@ fun SettingsScreen(vm: UViewModel, s: UState) {
             }
             Text("Your chats", color = Modern.text, modifier = Modifier.padding(top = 12.dp))
             Text("They're only on this phone: uninstalling the app, or losing the phone, loses them. A backup is one " +
-                 "zip with your chats, personalities and characters (not the models). It isn't encrypted: keep it " +
+                 "zip with your chats, personalities, characters, brain dumps, pictures, actions and the text of files you asked about (not the models). It isn't encrypted: keep it " +
                  "somewhere you trust.", color = Modern.dim, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                 Chip("Back up") { out.launch(Handoff.fileName("phosphor-u-backup").removeSuffix(".md") + ".zip") }
@@ -992,7 +1023,7 @@ fun SettingsScreen(vm: UViewModel, s: UState) {
             var licences by remember { mutableStateOf(false) }
             Text("Phosphor U ${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} · free software, " +
                  "GPL-3.0-or-later. Built on llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx (Apache-2.0), " +
-                 "Moonshine (MIT), Silero VAD (MIT) and Kokoro (Apache-2.0). Nothing you say or type leaves this phone.",
+                 "Moonshine (MIT), Silero VAD (MIT), Kokoro (Apache-2.0) and PdfBox-Android (Apache-2.0). Nothing you say or type leaves this phone.",
                  color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
             TextButton(onClick = { licences = true }) { Text("Licences and source") }
             if (licences) LicencesScreen { licences = false }

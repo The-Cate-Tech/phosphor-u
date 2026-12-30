@@ -15,7 +15,7 @@ KNOWN = {  # a Gradle dependency -> the words its line in NOTICES.md must have
     "androidx.lifecycle": "AndroidX", "org.jetbrains.kotlinx:kotlinx-coroutines": "kotlinx.coroutines",
     "org.jetbrains.kotlinx:kotlinx-serialization": "kotlinx.serialization",
     "com.google.zxing:core": "ZXing core", "com.journeyapps:zxing-android-embedded": "zxing-android-embedded",
-    "com.google.ai.edge.litertlm": "LiteRT-LM", "sherpa-onnx": "sherpa-onnx",
+    "com.google.ai.edge.litertlm": "LiteRT-LM", "com.tom-roush:pdfbox-android": "PdfBox-Android", "org.bouncycastle": "Bouncy Castle", "sherpa-onnx": "sherpa-onnx",
 }
 FETCHED = ("litert-lm/", "../voice/")  # put in place by scripts/fetch-u-parts.sh
 errors = []

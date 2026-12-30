@@ -31,8 +31,8 @@ android {
         applicationId = "org.catetech.phosphor.u"
         minSdk = 31
         targetSdk = 35
-        versionCode = 2000  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
-        versionName = "0.20.0"
+        versionCode = 2100  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
+        versionName = "0.21.0"
         ndk { abiFilters += "arm64-v8a" }  // phones; the voice and engines ship arm64 only
         externalNativeBuild {
             cmake {
@@ -106,7 +106,16 @@ dependencies {
     // scripts/fetch-u-parts.sh
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
 
+    // Ask a file: the text of a PDF (Apache-2.0), in Java
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // PdfBox asks for Bouncy Castle 1.72, which has known holes: the fixed one instead
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
+
     testImplementation("junit:junit:4.13.2")
+    // the sprite model's steps against the real model, when it's there (PixelTest.kt)
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.28.0")
     // the ViewModel, run whole on a computer (tests only: never in the app)
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")

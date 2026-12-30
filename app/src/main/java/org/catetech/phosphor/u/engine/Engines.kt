@@ -31,6 +31,8 @@ interface ChatEngine {
     fun describe(): String
     /** Whether the loaded model thinks (and so whether the levels mean anything). */
     fun thinks(): Boolean
+    /** How many tokens it holds, which can be fewer than Settings asks for. */
+    fun context(): Int = 4096
     fun generate(chatId: String, system: String, history: List<Msg>, opts: GenOptions,
                  onPiece: (kind: String, text: String) -> Unit): GenResult
     fun stop()

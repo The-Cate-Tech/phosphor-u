@@ -230,6 +230,51 @@ model's page in the browser, and the person imports the file after.
 **Import any file.** Android's file picker, so no storage permission. The file is copied
 into the app's private storage, where only the app can read it.
 
+## Tools (0.21.0)
+
+**Actions before anything cleverer.** Rewriting the text someone has just selected is what a
+model this size is good at, and it's where people already are: in another app. No agent that
+works the phone, and no web search: small models aren't reliable enough for the first, and
+the second would end "nothing leaves the phone".
+
+**A cut-off answer can't replace anything.** Replace works only when the model finished by
+itself. A text too long to come back whole is refused before the model sees it, not trimmed.
+
+**One state for the whole app.** The window over other apps is a second activity, and each
+activity had its own ViewModel, so its own model: 3.4 GB twice. The state now belongs to the
+app and goes when the last window closes; after the small window, two minutes later, so that
+one text after another doesn't load the model each time.
+
+**The instruction is said twice, before the text and after it.** Tried on Qwen3 1.7B and
+Gemma 4 E2B: said once before, "Shorten" was ignored by the smaller model; said once after,
+"Fix mistakes" left mistakes in.
+
+**What small models get wrong is checked in code.** Sorting a brain dump, Qwen3 1.7B listed its
+own instructions as tasks and said things twice, and Gemma 4 E2B lost the date of a recital. So
+an item with hardly a word of what was said is dropped, a repeat is joined to its task, and
+a sentence with a date that's nowhere in the result is put back as it was spoken. Your words
+are never changed.
+
+**A file is searched by words, not by a second model.** BM25 needs no download and can be
+shown. Its weakness is other words for the same thing ("cat", on a page about "pets"), so
+for a long file the chat model first suggests some; it costs a few seconds. An embedding
+model would do better and is a possible next step. How much of the file was read is always
+said, because "I didn't find it" means little when most of it wasn't looked at.
+
+**PdfBox and not Android's own PDF reader.** Android's gives text only from version 15, and
+the app runs on 12. PdfBox is Java, so a PDF made to break its reader can't corrupt memory, and
+it can be tested on a computer. Only text is taken from a file; links and scripts are never
+followed. It asks for a Bouncy Castle from 2022; the app builds with a current one.
+
+**Sprites from a model, stick figures from code.** mini-pixel-art's medium model (4.35 million
+numbers) draws good sprites; the large one, twice the size and time, looked the same side by side. Asked for a stick figure it
+draws a lamp post. So a chat model says what's in a drawing, and code draws it: clean lines at any
+size, an SVG to edit, and nothing to download. What you named and the model forgot is put back.
+
+**The sprite model runs on the ONNX Runtime already inside for the voice,** opened by name, so the
+app doesn't grow by a second one. It isn't in the APK because of where its training pictures
+came from ([LICENSING.md](LICENSING.md)).
+
 ## Privacy and reliability
 
 **Nothing leaves the phone.** Chats, personalities and settings are JSON in the app's

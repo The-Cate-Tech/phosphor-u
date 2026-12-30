@@ -24,6 +24,13 @@ only connection it ever makes is a model download you tap.
 <img src="docs/screenshots/9-scene.png" width="32%" alt="A scene with Brother Anselm: his opening line, a question, his answer in character">
 </p>
 <p>
+<img src="docs/screenshots/11-actions.png" width="32%" alt="A small window over another app: a message with typing mistakes, Fix mistakes chosen, the corrected text, Copy and Replace">
+<img src="docs/screenshots/13-ask-a-file.png" width="32%" alt="Asking lease.pdf how much the rent is: the answer with passage numbers, and From the file under it">
+<img src="docs/screenshots/12-brain-dump.png" width="32%" alt="A brain dump: to-dos with boxes to tick, dates, notes, and what was said">
+</p>
+<p>
+<img src="docs/screenshots/14-pixel.png" width="32%" alt="Phosphor Pixel: four red potions just made, and your pictures: a cat, a skull, a robot, a house">
+<img src="docs/screenshots/15-drawing.png" width="32%" alt="A stick-figure drawing: the sun, a house, a man waving and saying Here, boy! to his dog">
 <img src="docs/screenshots/10-formatted.png" width="32%" alt="A formatted answer: bold, a code box, a list; Copy, Try again and Continue under it">
 </p>
 
@@ -84,6 +91,19 @@ sha256sum -c SHA256SUMS --ignore-missing
   answer is read back as it's written; then it listens again. Tap to cut in. The
   microphone is off while it answers and speaks, and Talk ends when you leave the chat or
   a phone call comes in. How long a pause ends your turn is set in Settings.
+- **In every app.** Select text anywhere, tap **Phosphor U** in the menu over it, and pick:
+  Fix mistakes, Rewrite, Shorten, Work email, Reply, Explain, To-do list, one of your own,
+  or just say what to do. Replace puts the answer where the text was. It sees only what you
+  selected, and an answer that's cut short can't replace anything.
+- **Brain dump.** 🎙 Talk for as long as you like. The phone writes it down as you speak, and
+  the model sorts it into to-dos you can tick, dates and notes. Your own words are always
+  kept beside it, and a date you said that the model left out is put back.
+- **Ask a file.** A PDF, Word (.docx) or text file, from the app or shared from another. A
+  long one is searched and the model gets the parts that fit your question; each answer shows
+  which parts those were, and how much of the file it hasn't seen. Scans don't work yet.
+- **Phosphor Pixel.** Tiny pictures: 16×16 sprites from a few words (an 18 MB model, one more
+  tap to download), with a pencil, fill and undo; and stick figures and step diagrams that
+  the chat model plans and the app draws, saved as PNG or SVG.
 - **Voice, on the phone.** Hold 🎙 and talk; let go and Moonshine writes it down and
   sends it. 🔊 reads answers out loud with Kokoro (11 voices), a sentence at a time as
   they arrive. Moonshine, Silero VAD and Kokoro are inside the APK, so they work offline
@@ -122,9 +142,10 @@ opens it, LiteRT-LM is the way in, and Phosphor U already uses LiteRT-LM.
 Nothing you say or type leaves the phone. The app makes one kind of connection: a
 download you tap, from Hugging Face. No analytics, no crash reporting, no account, no
 Google Play services (it works on GrapheneOS). Android's backup is off for it. What leaves
-the app is only what you send out yourself: a chat you save or share, and a backup you
-make, which is **not encrypted**. Text shared to it from another app becomes a draft and
-nothing more. Gated
+the app is only what you send out yourself: a chat, note or picture you save or share, an answer you
+put back into another app, and a backup you make, which is **not encrypted**. Text shared to
+it from another app becomes a draft and nothing more. A file you ask about isn't copied: its text
+is kept with the chat, and deleted with it. Gated
 models (Gemma's licence) open their page in your browser instead: Phosphor U never signs
 in for you and keeps no tokens.
 
@@ -146,6 +167,11 @@ memory: 4K is the default; 8K or 16K need more RAM, and the model reloads to use
 | `.../u/voice/` | `Voice.kt`: Moonshine and Silero VAD (listening, Talk) and Kokoro (speaking), through sherpa-onnx; `SpeechText.kt`: what of an answer is read out |
 | `.../u/data/` | chats, personalities, characters and card import (`Characters.kt`), settings (JSON in the app's private storage), the download list (`Catalog.kt`), chats and stories as Markdown (`Handoff.kt`), the backup (`Backup.kt`) |
 | `.../u/UViewModel.kt`, `.../u/ui/` | the app's state; its screens (`Screens.kt`) and how answers are formatted (`Markdown.kt`) |
+| `.../u/Tools.kt`, `.../u/ui/ToolScreens.kt` | actions on text, brain dumps and Phosphor Pixel: what they do, and their screens |
+| `.../u/ActionActivity.kt`, `.../u/UApp.kt` | the window over other apps; the one state, and one model, that both windows share |
+| `.../u/data/Actions.kt`, `Notes.kt`, `Docs.kt`, `PdfText.kt` | the instructions and the checks on what comes back; finding the right part of a file |
+| `.../u/pixel/` | the sprite model's steps, painting, and the stick-figure drawing code |
+| `app/src/main/cpp/u_sprite.cpp` | the sprite model on the ONNX Runtime the voice already brings |
 | `.../u/CrashLog.kt` | keeps the last crash on the phone for the next start |
 | `app/src/main/assets/licenses/` | the licence texts the app carries and shows |
 | `app/src/test/` | unit tests and `Screenshots.kt` |
@@ -227,5 +253,5 @@ its whole history; the reasons are in
 
 llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx (Apache-2.0) and ONNX Runtime
 (MIT), Moonshine (MIT), Silero VAD (MIT), Kokoro (Apache-2.0) with espeak-ng's data (GPL-3.0), AndroidX,
-Jetpack Compose, Kotlin, kotlinx (Apache-2.0). The full list, with what each is for and
+Jetpack Compose, Kotlin, kotlinx (Apache-2.0), PdfBox-Android (Apache-2.0), Bouncy Castle (MIT). The full list, with what each is for and
 what the APK carries for each, is in [docs/LICENSING.md](docs/LICENSING.md).

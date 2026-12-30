@@ -21,6 +21,8 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val time: Long = System.currentTimeMillis(), val stats: String = "",
     val stopped: Boolean = false,
     val cut: String = "",  // the answer ran out of room: "length" (its longest) or "context"
+    val sources: List<Source> = emptyList(),  // the passages of the file this answer was given
+    val read: String = "",                    // how much of the file that was, in words
 )
 
 @Serializable data class Chat(
@@ -29,6 +31,8 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val updated: Long = System.currentTimeMillis(),
     val character: String = "",  // character mode: the Character.id the model plays ("" for a personality)
     val memory: String = "",     // character mode: the story so far, as you want it kept
+    val doc: String = "",        // the file you're asking about: Doc.id
+    val docName: String = "",
 )
 
 /** A model file on this phone. kind: "gguf" (llama.cpp) or "litertlm" (LiteRT-LM). */

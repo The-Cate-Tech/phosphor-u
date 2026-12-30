@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Dennis Godowsky
 package org.catetech.phosphor.u.data
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.encodeToString
+import org.catetech.phosphor.u.pixel.Art
 import java.io.File
 import java.security.SecureRandom
 
@@ -41,6 +43,7 @@ class Store(private val root: File) {
     fun tidy() = synchronized(lock) {
         (modelsDir.listFiles().orEmpty().filter { it.name.endsWith(".import") } +
             chatsDir.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }).forEach { it.delete() }
+        docs.tidy(); notes.tidy(); arts.tidy()
     }
 
     /** Half-finished downloads: the model's file name, and how much of it is here. */
@@ -104,6 +107,45 @@ class Store(private val root: File) {
     fun deleteCharacter(id: String) = synchronized(lock) {
         write(File(root, "characters.json"), json.encodeToString(myCharacters().filterNot { it.id == id }))
     }
+
+    // -- one-tap actions: the built-in ones, then yours
+    fun actions(): List<Action> = Actions.builtIn + myActions()
+
+    private fun myActions(): List<Action> = list("actions.json")
+
+    fun saveAction(a: Action) = synchronized(lock) {
+        write(File(root, "actions.json"), json.encodeToString(myActions().filterNot { it.id == a.id } + a.copy(builtIn = false)))
+    }
+
+    fun deleteAction(id: String) = synchronized(lock) {
+        write(File(root, "actions.json"), json.encodeToString(myActions().filterNot { it.id == id }))
+    }
+
+    // -- files you ask about, brain dumps and pictures: a folder each, a file for each thing
+    inner class Shelf<T>(name: String, private val kind: KSerializer<T>, private val id: (T) -> String) {
+        private val dir = File(root, name).apply { mkdirs() }
+        fun all(): List<T> = synchronized(lock) {
+            dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { runCatching { json.decodeFromString(kind, it.readText()) }.getOrNull() }
+        }
+        fun ids(): List<String> = dir.list().orEmpty().filter { it.endsWith(".json") }.map { it.removeSuffix(".json") }
+        fun get(i: String): T? = synchronized(lock) { runCatching { json.decodeFromString(kind, File(dir, "${safe(i)}.json").readText()) }.getOrNull() }
+        fun save(t: T) = write(File(dir, "${safe(id(t))}.json"), json.encodeToString(kind, t))
+        fun delete(i: String) = synchronized(lock) { File(dir, "${safe(i)}.json").delete() }
+        fun tidy() = dir.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }.forEach { it.delete() }
+    }
+    val docs = Shelf("docs", Doc.serializer()) { it.id }
+    val notes = Shelf("notes", Note.serializer()) { it.id }
+    val arts = Shelf("arts", Art.serializer()) { it.id }
+
+    /** Files whose chat is gone (or was never begun). */
+    fun dropLooseDocs() {
+        val ids = docs.ids()
+        if (ids.isEmpty()) return
+        val used = chats().map { it.doc }.toSet()
+        ids.filter { it !in used }.forEach { docs.delete(it) }
+    }
+
+    val pixelDir = File(root, "pixel").apply { mkdirs() }
 
     // -- models on this phone
     fun models(): List<ModelFile> = synchronized(lock) {

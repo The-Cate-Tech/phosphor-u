@@ -3,6 +3,30 @@
 Phosphor U's own changes. Until 0.18.5 the app was released with Phosphor, from
 Phosphor's repository; those entries are the app's parts of Phosphor's changelog.
 
+## 0.21.0 (2026-12-29): useful in every app
+
+**New**
+
+- **Phosphor U in the menu over selected text, in any app.** Fix mistakes, Rewrite, Shorten,
+  Work email, Reply, Explain, To-do list, or your own words; Replace puts the answer in the
+  text's place. Make your own under ✎ Actions. No new permission.
+- **Brain dump.** Talk as long as you like, pauses and all; it's kept as you speak. The
+  model sorts it into to-dos, dates and notes, and your own words stay beside it.
+- **Ask a file.** PDF, Word and text files, with the passages it was given under each answer.
+- **Phosphor Pixel.** 16×16 sprites from a few words (an 18 MB model you download when you want
+  it) with a small paint box; stick figures and step diagrams drawn by the app itself; PNG
+  and SVG.
+- The backup holds these too. Backups from 0.20.0 still restore.
+
+**Fixed**
+
+- **Sharing to Phosphor U from another app could load the model a second time,** because
+  Android may open a second window for it. Both windows share one now.
+
+**Known limits:** files that are scans have no text to read; the sprite model knows only the
+words it was taught, in English; small models make mistakes, so check what matters. Not yet
+tried on a real phone: see docs/TESTING.md.
+
 ## 0.20.0 (2026-12-23): a full repair pass, and your chats are yours to keep
 
 A review of every line, with each bug proved before it was fixed. Every fix that a

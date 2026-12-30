@@ -67,6 +67,39 @@ class Screenshots {
     private fun shot(name: String, s: UState) =
         paparazzi.snapshot(name) { Host { App(UViewModel(Application(), s)) } }
 
+    private fun shot(name: String, s: UState, t: ToolState) =
+        paparazzi.snapshot(name) { Host { App(UViewModel(Application(), s, t)) } }
+
+    // -- 0.21.0: sprites really made by the model (mini-pixel-art), kept as the palette and a
+    // string: src/test/resources/sprites.txt
+    private val sprites by lazy { javaClass.getResource("/sprites.txt")!!.readText().trim().lines().map { l ->
+        val (name, px) = l.split('|'); org.catetech.phosphor.u.pixel.Art("s" + l.hashCode(), name, px.split(',').map { java.lang.Long.parseLong(it, 36).toInt() }) } }
+    private fun sketch(p: String, s: String) = org.catetech.phosphor.u.pixel.Art("d" + p.hashCode(), p, scene = s)
+
+    @Test fun over() = paparazzi.snapshot("11-actions") { Host { org.catetech.phosphor.u.ui.ActionWindow(UViewModel(Application(), base.copy(started = true),
+        ToolState(quick = Quick("hey mike, i cant make it to teh meeting on tuesday at 3pm becuase my daughter has a dentist apointment. can we do thursday insted?",
+            false, org.catetech.phosphor.u.data.Actions.builtIn[0], "Hey Mike, I can't make it to the meeting on Tuesday at 3 pm because my daughter has a dentist appointment. Can we do Thursday instead?", done = true))), {}, {}, {}) } }
+
+    @Test fun actions() = shot("x-actions", base.copy(screen = "actions"), ToolState())
+
+    private val note = org.catetech.phosphor.u.data.Note("n1", "Shed, drives and the recital", "Okay so I need to call the roofer about the leak in the shed, that's got to happen before it rains " +
+        "on Saturday. And the NAS, I need to order two more drives, the eight terabyte ones. The recital is January fourteenth at six, I have to get flowers.",
+        "## To do\n\n- [x] Call the roofer about the leak in the shed before it rains on Saturday\n- [ ] Order two more eight terabyte drives\n- [ ] Get flowers for the recital\n\n" +
+        "## Dates\n\n- January fourteenth at six: the recital\n\n## Notes\n\n- The app needs a better first screen", created = t, updated = t)
+    @Test fun dump() = shot("12-brain-dump", base.copy(screen = "dump"), ToolState(notes = listOf(note), dump = "n1", dumpPhase = "hearing"))
+    @Test fun dumps() = shot("x-dumps", base.copy(screen = "dump"), ToolState(notes = listOf(note)))
+
+    @Test fun file() = shot("13-ask-a-file", base.copy(screen = "chat", chat = Chat("c9", "lease.pdf", doc = "d", docName = "lease.pdf", messages = listOf(
+        Msg("user", "How much is the rent, and when is it late?", time = t),
+        Msg("assistant", "The rent is 1,250 dollars, due on the first day of each month [1]. A late fee of 50 dollars applies after the fifth [2].", time = t + 9000,
+            stats = "11.4 tok/s", read = "It read 7 of the file's 61 parts: the ones with your question's words.",
+            sources = (1..7).map { org.catetech.phosphor.u.data.Source(it, "page ${it + 15}", "…") })))))
+
+    @Test fun pixel() = shot("14-pixel", base.copy(screen = "pixel"), ToolState(pixelReady = true, made = sprites.take(4), arts = sprites.drop(4) +
+        sketch("a man waving at his dog", "sun\nhouse\nperson, wave, happy\ndog") + sketch("my morning", "Wake up -> Coffee -> Work")))
+    @Test fun drawn() = shot("15-drawing", base.copy(screen = "pixel"), ToolState(made = listOf(sketch("a man waving at his dog on a sunny day", "sun\nhouse\nperson, wave, happy, \"Here, boy!\"\ndog"))))
+    @Test fun pixelFirst() = shot("x-pixel-first", base.copy(screen = "pixel"), ToolState())
+
     @Test fun firstStart() = shot("1-first-start", UState(personas = Personas.builtIn))
 
     @Test fun chats() = shot("2-chats", base.copy(chats = listOf(

@@ -21,6 +21,9 @@ public domain flow into GPL-3.0, and espeak-ng's data is GPL-3.0 itself.
 | Silero VAD (the Silero Team) | MIT | hearing where speech starts and stops |
 | Kokoro 82M v0.19 (hexgrad; ONNX int8 conversion by k2-fsa) | Apache-2.0 | speaking |
 | espeak-ng data (inside the Kokoro package) | GPL-3.0-or-later | turning words into sounds for Kokoro; source: https://github.com/espeak-ng/espeak-ng |
+| ONNX Runtime's C header 1.17.3 (`app/src/main/cpp/third_party/onnxruntime/`) | MIT | calling the ONNX Runtime above for Phosphor Pixel |
+| [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0 (Apache PDFBox and FontBox) | Apache-2.0 | the text of a PDF, for asking a file |
+| [Bouncy Castle](https://www.bouncycastle.org) 1.87 | MIT | used by PdfBox-Android for locked PDFs. PdfBox asks for 1.72; the app builds with a current one |
 | gson | Apache-2.0 | used by LiteRT-LM |
 | AndroidX, Jetpack Compose with Material 3, Kotlin, kotlinx.coroutines, kotlinx.serialization | Apache-2.0 | the app itself |
 
@@ -28,13 +31,26 @@ The large parts are fetched at build time by `scripts/fetch-u-parts.sh`, each pi
 SHA-256; llama.cpp by CMake at a pinned commit (`app/src/main/cpp/CMakeLists.txt`).
 
 Paparazzi (Apache-2.0) is used only to draw the README's screenshots on a computer, and
-Robolectric (MIT) and AndroidX Test (Apache-2.0) only to run tests there. They are test
+Robolectric (MIT), AndroidX Test (Apache-2.0) and ONNX Runtime for Java (MIT) only to run tests there. They are test
 tools, and nothing of them is in the APK. How answers are formatted, the backup and the
 story format are this app's own code: 0.20.0 added no library to it.
 
 **Models you download** are not part of the app. Each carries its own licence on its
 Hugging Face page; the app's download list names it (the starter, Gemma 4 E2B Heretic,
 is Apache-2.0).
+
+**The sprite model isn't in the app either.** Phosphor Pixel downloads
+[mini-pixel-art](https://huggingface.co/AnticPan/mini-pixel-art) when you ask for it. Its
+code and weights are MIT. Its only training data was
+[Pixel Art Atlas 1.4M](https://huggingface.co/datasets/Angais/pixel-art-atlas-1.4m), released as CC0,
+whose pictures were made with the Krea 2 image model; the data's author says CC0 doesn't override
+[Krea's own licence](https://www.krea.ai/krea-2-licensing). That licence says who made a picture owns it,
+and limits commercial use to companies under $1,000,000 a year. Whether any of it reaches a
+model trained on such pictures is not settled, so the app says where the model comes from
+before you download it, and doesn't ship it. `app/src/test/resources/sprites.txt` and one
+README picture hold sprites it made. This is a plain reading, not legal advice.
+
+Stick figures and step diagrams use no image model: the app's own code draws them.
 
 ## What the APK carries, and why
 
@@ -65,5 +81,6 @@ So a new dependency can't arrive without its licence travelling with it.
 ## How it's written
 
 Phosphor U is written by Dennis Godowsky with Claude, Anthropic's AI model, as a
-programming assistant. Commits made that way say so in a `Co-Authored-By` line. Dennis
+programming assistant. Commits made that way say so in an `Assisted-by` line (a
+`Co-Authored-By` line until 0.20.0). Dennis
 directs the design, decides, tests on his own phone and owns the result.

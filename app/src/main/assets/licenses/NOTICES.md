@@ -29,9 +29,13 @@ this APK was made.
 | Silero VAD model (the Silero Team) | MIT | MIT-and-public-domain.txt |
 | Kokoro 82M v0.19 model (hexgrad), converted to ONNX by k2-fsa | Apache-2.0 | ../voice/kokoro/LICENSE |
 | espeak-ng data (the espeak-ng authors), with Kokoro | GPL-3.0-or-later | COPYING.txt; source: https://github.com/espeak-ng/espeak-ng |
+| ONNX Runtime's C header, 1.17.3 (Microsoft), to call the ONNX Runtime above | MIT | onnxruntime/LICENSE |
+| PdfBox-Android 2.0.27.0 (Tom Roush), a port of Apache PDFBox and FontBox 2.0.27 (the Apache Software Foundation) | Apache-2.0, with its notices and the licences of the fonts and character maps in it | pdfbox/LICENSE, pdfbox/FONTBOX-LICENSE.txt, pdfbox/NOTICE.txt |
+| Bouncy Castle 1.87 (the Legion of the Bouncy Castle), used by PdfBox-Android | MIT | MIT-and-public-domain.txt |
 | gson (Google), used by LiteRT-LM | Apache-2.0 | Apache-2.0.txt |
 | AndroidX, Jetpack Compose with Material 3 (Google) | Apache-2.0 | Apache-2.0.txt |
 | Kotlin standard library, kotlinx.coroutines, kotlinx.serialization (JetBrains) | Apache-2.0 | Apache-2.0.txt |
 
 All of them allow being part of a GPL-3.0 app. The models you download or import are
-yours to choose; each comes with its own licence on its Hugging Face page.
+yours to choose; each comes with its own licence on its Hugging Face page. Phosphor Pixel's
+sprite model, mini-pixel-art (AnticPan), is one of them: MIT, in MIT-and-public-domain.txt.

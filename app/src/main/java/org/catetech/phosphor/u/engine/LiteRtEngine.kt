@@ -56,6 +56,7 @@ class LiteRtEngine : ChatEngine {
     }
 
     override fun describe() = if (engine != null) "$modelName · LiteRT-LM on the $backendName · ctx $context" else ""
+    override fun context() = context
     override fun thinks() = false  // Gemma-style models answer straight; <think> tags are split if they come
 
     override fun generate(chatId: String, system: String, history: List<Msg>, opts: GenOptions,

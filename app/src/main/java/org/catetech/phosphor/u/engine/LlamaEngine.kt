@@ -46,6 +46,7 @@ class LlamaEngine : ChatEngine {
 
     override fun describe() = if (h != 0L) LlamaNative.describe(h) else ""
     override fun thinks() = thinks
+    override fun context() = context
 
     override fun generate(chatId: String, system: String, history: List<Msg>, opts: GenOptions,
                           onPiece: (String, String) -> Unit): GenResult {

@@ -56,10 +56,3 @@ object CrashLog {
         }
     } catch (_: Exception) { null }
 }
-
-class UApp : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        CrashLog.install(this)
-    }
-}

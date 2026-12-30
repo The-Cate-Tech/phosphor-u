@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "u_engine.h"
+#include "u_sprite.h"
 
 using phosphor_u::Engine;
 
@@ -157,6 +158,36 @@ JNIEXPORT jstring JNICALL Java_org_catetech_phosphor_u_engine_LlamaNative_genera
     snprintf(buf, sizeof(buf), "%s|%d|%d|%d|%.3f|%.3f", s.stop_reason.c_str(), s.prompt_tokens,
              s.reused_tokens, s.gen_tokens, s.prompt_s, s.gen_s);
     return jstr(env, std::string(buf) + "|" + s.error);
+}
+
+// org.catetech.phosphor.u.pixel.SpriteNative: Phosphor Pixel's sprite model
+JNIEXPORT jlong JNICALL Java_org_catetech_phosphor_u_pixel_SpriteNative_create(JNIEnv *, jclass) {
+    return reinterpret_cast<jlong>(new phosphor_u::Sprites());
+}
+
+JNIEXPORT void JNICALL Java_org_catetech_phosphor_u_pixel_SpriteNative_destroy(JNIEnv *, jclass, jlong h) {
+    delete reinterpret_cast<phosphor_u::Sprites *>(h);
+}
+
+JNIEXPORT jstring JNICALL Java_org_catetech_phosphor_u_pixel_SpriteNative_load(
+        JNIEnv * env, jclass, jlong h, jstring model, jint threads) {
+    return jstr(env, reinterpret_cast<phosphor_u::Sprites *>(h)->load(str(env, model), "libonnxruntime.so", threads));
+}
+
+JNIEXPORT jfloatArray JNICALL Java_org_catetech_phosphor_u_pixel_SpriteNative_run(
+        JNIEnv * env, jclass, jlong h, jfloatArray z, jfloat t, jlongArray ids) {
+    std::vector<float> in((size_t) env->GetArrayLength(z)), out;
+    std::vector<int64_t> words((size_t) env->GetArrayLength(ids));
+    env->GetFloatArrayRegion(z, 0, (jsize) in.size(), in.data());
+    env->GetLongArrayRegion(ids, 0, (jsize) words.size(), reinterpret_cast<jlong *>(words.data()));
+    const std::string e = reinterpret_cast<phosphor_u::Sprites *>(h)->run(in, t, words, out);
+    if (!e.empty()) {
+        env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.c_str());
+        return nullptr;
+    }
+    jfloatArray res = env->NewFloatArray((jsize) out.size());
+    if (res) env->SetFloatArrayRegion(res, 0, (jsize) out.size(), out.data());
+    return res;
 }
 
 }  // extern "C"

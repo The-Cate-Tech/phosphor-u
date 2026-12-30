@@ -208,6 +208,59 @@ class Ears(private val ctx: Context) {
 
     fun endConversation() { conversing = false }
 
+    /** A brain dump: listens until endDictation(), however long you pause, and hands over each
+     *  piece as it's written down. Writing down happens beside the listening, so nothing said
+     *  meanwhile is lost. Blocks until the last of it is written. */
+    @SuppressLint("MissingPermission")
+    fun dictate(onSpeech: (Boolean) -> Unit, onPiece: (String) -> Unit) {
+        val rec = open(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        val pieces = LinkedBlockingQueue<FloatArray>()
+        var trouble: Throwable? = null
+        val writer = thread(name = "dictation") {
+            while (true) {
+                val p = pieces.take()
+                if (p.isEmpty()) break
+                try {
+                    val t = clean(synchronized(lock) { decode(p) })
+                    if (t.isNotEmpty()) onPiece(t)
+                } catch (e: Throwable) { trouble = e; dictating = false; break }
+            }
+        }
+        val buf = ShortArray(WINDOW)
+        val window = FloatArray(WINDOW)
+        var talking = false
+        val v = Vad(ctx.assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(model = "voice/vad/silero_vad.onnx",
+            threshold = 0.5f, minSilenceDuration = HELD_PAUSE_S, minSpeechDuration = 0.25f, windowSize = WINDOW,
+            maxSpeechDuration = LONGEST_S), sampleRate = RATE, numThreads = 1))
+        fun hand() { while (!v.empty()) { pieces.put(v.front().samples); v.pop() } }
+        try {
+            rec.startRecording()
+            while (dictating) {
+                val n = rec.read(buf, 0, WINDOW)
+                if (n < 0) throw IllegalStateException("the microphone stopped ($n)")
+                if (n < WINDOW) continue
+                for (i in 0 until WINDOW) window[i] = buf[i] / 32768f
+                v.acceptWaveform(window)
+                val now = v.isSpeechDetected()
+                if (now != talking) { talking = now; onSpeech(now) }
+                hand()
+            }
+        } finally {
+            dictating = false
+            runCatching { rec.stop() }
+            rec.release()  // the microphone closes first; then the last words are written down
+            if (talking) onSpeech(false)
+            v.flush(); hand(); v.release()
+            pieces.put(FloatArray(0))
+            writer.join()
+        }
+        trouble?.let { throw IllegalStateException("writing it down failed: ${it.message}") }
+    }
+    /** On the finger's own thread, before the models load: a stop that comes meanwhile is kept. */
+    fun beginDictation() { dictating = true }
+    fun endDictation() { dictating = false }
+    @Volatile private var dictating = false
+
     @SuppressLint("MissingPermission")
     private fun open(source: Int): AudioRecord {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -224,6 +277,7 @@ class Ears(private val ctx: Context) {
     fun release() {
         recording = false
         conversing = false
+        dictating = false
         released = true
         synchronized(lock) {
             recognizer?.release(); recognizer = null

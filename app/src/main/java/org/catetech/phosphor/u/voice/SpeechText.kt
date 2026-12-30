@@ -64,7 +64,8 @@ class SpeechText {
         // an end only when something follows it, so "3." waiting for "14" isn't one
         private val END = Regex("""[.!?…]+["'”’)\]*_]*\s|\n\s*\n|:\s*\n""")
 
-        fun say(text: String) = text.replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+        fun say(text: String) = text.replace(Regex("""\s*\[\d{1,2}(?:, ?\d{1,2})*](?!\()"""), "")  // [2]: which passage of a file
+            .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
             .replace(Regex("""[*_`#>|~]"""), "").replace(Regex("""\p{So}|\p{Cs}|\uFE0F|\u200D"""), "")
             .replace(Regex("""\s+"""), " ").trim()
 
