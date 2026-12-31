@@ -3,6 +3,52 @@
 Phosphor U's own changes. Until 0.18.5 the app was released with Phosphor, from
 Phosphor's repository; those entries are the app's parts of Phosphor's changelog.
 
+## 0.22.0 (2026-12-31): the whole app at a glance, an assistant, and two editions
+
+**New**
+
+- **A new home screen.** Six tools (Talk, Brain dump, Ask a file, Pixel, Characters,
+  Actions), your chats by day with the ones you pin on top, search, and an **Ask anything**
+  box that starts a chat with what you type. A new chat offers ways to begin.
+- **Instant answers.** Sums, percentages, tips, units, dates, timers and alarms are worked
+  out by the app's own code: exactly, at once, with no model loaded. Each one says so, with
+  **Ask the model instead** beside it. Switch it off in Settings if you'd rather.
+- **The phone's assistant.** Choose Phosphor U as Android's digital assistant app, and a
+  small window answers over whatever you're doing, by voice or typing. It reads nothing
+  from the screen.
+- **About you.** "Remember that I'm vegetarian", or Settings → About you. Your own words,
+  given to the model with today's date; yours to read, change and delete.
+- **App lock** (fingerprint, face or the phone's PIN), **Offline lock** (refuses every
+  connection), and **a list of every connection the app has made.**
+- **Backups you can lock** with a passphrase (AES-256-GCM, Argon2id). Plain backups, and
+  backups from 0.20.0 and 0.21.0, still restore.
+- **Translate** and **Listen** on text selected in any app; **Listen** under every answer.
+- **A date in a brain dump can go to your calendar** with one tap, also when it was spoken
+  in words ("January fourteenth").
+- **Pin chats.** Hold the app's icon for New chat, Talk, Brain dump and Pixel.
+- **What Phosphor U can do:** a short guide in the app (the ? on the home screen), each
+  part with something to try.
+- When Android says the phone is too hot, the answer is stopped instead of crawling.
+- **Phosphor U Play Edition:** the same app built for Google Play, with its own app ID, the
+  voice as an install-time asset pack, a standard starter model, a line on every prompt
+  and Report on every answer. Everything Play asks for is in `docs/play/`. Not on Play yet.
+
+**Changed**
+
+- The app's own line icons in place of emoji, and the Inter typeface, so it looks the same
+  on every phone. Small print is set tighter.
+- Send no longer waits for a model: what the app can answer itself it answers, and
+  anything else says what's missing.
+- Settings opens with Models, Personalities, About you, Privacy and backup, and the guide.
+  Backup and restore moved to Privacy and backup.
+- Targets Android 16 (API 36).
+
+**Known limits:** a small model still gets date arithmetic wrong when asked in a sentence
+the app can't work out itself ("how long until my sister's birthday?"), and Qwen3 1.7B was seen to
+mistranslate a weekday; the translation window says to check. The assistant gesture, the
+app lock, the calendar and clock hand-offs and the Play Edition's asset pack have **not
+been tried on a real phone**: see docs/TESTING.md.
+
 ## 0.21.0 (2026-12-29): useful in every app
 
 **New**

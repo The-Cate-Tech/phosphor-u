@@ -21,4 +21,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "PhosphorU"
-include(":app")
+include(":app", ":voice")

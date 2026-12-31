@@ -22,14 +22,10 @@ object Catalog {
     /** Offered on the first start, before any model is on the phone. */
     val starter get() = entries.first { it.starter }
 
-    val entries = listOf(
-        CatalogEntry("Gemma 4 E2B Heretic", "llama.cpp · Google's phone-sized Gemma 4 with its " +
-                     "refusals removed (Heretic): it answers what plainer models decline, and is no " +
-                     "more accurate for it · Apache-2.0",
-                     "llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF",
-                     "gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", 3.4,
-                     sha256 = "b458a896b652de933a587a660c21a4b2516f936934db328ae44bbad7a4518ac5",
-                     revision = "e16997210b96c34c4dbd61a452765819db5f0c0e", starter = true),
+    /** This edition's list: its own starter, then the ones both editions offer (Edition.kt). */
+    val entries get() = org.catetech.phosphor.u.Edition.models
+
+    val shared = listOf(
         CatalogEntry("Qwen3 1.7B", "llama.cpp · thinks, with an off switch · quick on any phone",
                      "Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q8_0.gguf", 1.8,
                      sha256 = "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
@@ -71,6 +67,11 @@ object PixelCatalog {
 /** Downloads a file into the models folder, resuming a cut-off download. The only
  *  network call Phosphor U makes, and only when you tap Download. */
 object Downloader {
+    /** Offline lock (Settings, Privacy): while it's on, nothing is contacted at all. */
+    @Volatile var offline: () -> Boolean = { false }
+    /** Every time the network is used, it's written down for you to see (Settings, Privacy). */
+    @Volatile var onConnection: (Connection) -> Unit = {}
+
     /** The server gave an answer that trying again won't change. */
     class Refused(msg: String) : IOException(msg)
 
@@ -99,11 +100,26 @@ object Downloader {
 
     fun fetch(url: String, dest: File, progress: (done: Long, total: Long) -> Unit,
               cancelled: () -> Boolean, sha256: String? = null) {
+        if (offline()) throw Refused("Offline lock is on (Settings, Privacy), so nothing was contacted. Turn it off to download.")
         val part = File(dest.parentFile, dest.name + ".part")
         var done = if (part.exists()) part.length() else 0L
+        val had = done
+        val hosts = LinkedHashSet<String>()
+        var ok = false
+        try { done = fetchInto(url, dest, part, done, hosts, progress, cancelled, sha256); ok = true }
+        finally {
+            val got = maxOf(0L, (if (ok) dest.length() else part.length()) - had)
+            if (hosts.isNotEmpty()) runCatching { onConnection(Connection(System.currentTimeMillis(), hosts.joinToString(", "), dest.name, got, ok)) }
+        }
+    }
+
+    private fun fetchInto(url: String, dest: File, part: File, start: Long, hosts: MutableSet<String>, progress: (done: Long, total: Long) -> Unit,
+                          cancelled: () -> Boolean, sha256: String?): Long {
+        var done = start
         var hops = 0
         var u = URL(url)
         while (true) {
+            hosts += u.host
             val c = u.openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false  // followed below, so https → https only
             c.connectTimeout = 15_000
@@ -168,6 +184,7 @@ object Downloader {
             }
         }
         if (!part.renameTo(dest)) throw IOException("couldn't finish writing ${dest.name}")
+        return done
     }
 
     fun sha256Of(f: File, cancelled: () -> Boolean = { false }): String {

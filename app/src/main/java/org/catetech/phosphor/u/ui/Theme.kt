@@ -3,6 +3,14 @@
 package org.catetech.phosphor.u.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import org.catetech.phosphor.u.R
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -27,6 +35,18 @@ object Modern {
     val phosphor = Color(0xFF33FF8A)  // the icon's green, for the brand mark only
 }
 
+/** Inter, the suite's typeface (OFL), inside the app: the same letters on every phone. */
+val Inter = FontFamily(Font(R.font.inter_regular, FontWeight.Normal), Font(R.font.inter_medium, FontWeight.Medium),
+                       Font(R.font.inter_semibold, FontWeight.SemiBold), Font(R.font.inter_bold, FontWeight.Bold))
+
+private val type = Typography().let { t ->
+    // the line height goes with the size of the text (1.45 of it), so small print set with fontSize alone isn't spread over a big line's height
+    fun TextStyle.inter() = copy(fontFamily = Inter, lineHeight = 1.45.em, letterSpacing = 0.sp)
+    t.copy(t.displayLarge.inter(), t.displayMedium.inter(), t.displaySmall.inter(), t.headlineLarge.inter(), t.headlineMedium.inter(),
+           t.headlineSmall.inter(), t.titleLarge.inter(), t.titleMedium.inter(), t.titleSmall.inter(), t.bodyLarge.inter(),
+           t.bodyMedium.inter(), t.bodySmall.inter(), t.labelLarge.inter(), t.labelMedium.inter(), t.labelSmall.inter())
+}
+
 @Composable
 fun PhosphorTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -38,6 +58,7 @@ fun PhosphorTheme(content: @Composable () -> Unit) {
             surfaceContainer = Modern.face, surfaceContainerHigh = Modern.face,
             surfaceContainerHighest = Modern.input, surfaceContainerLow = Modern.panel,
         ),
+        typography = type,
         content = content,
     )
 }

@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Dennis Godowsky
+#
+# Phosphor U Play Edition's builds.
+# - Every push and pull request: the Play Edition's unit tests, the licence check and its
+#   app bundle (unsigned).
+# - A tag vX.Y.Z: the same, then the bundle signed with the *upload key* from this
+#   repository's secrets and attached to a GitHub release as
+#     Phosphor-U-Play-X.Y.Z.aab   for uploading to Play Console by hand
+#     SHA256SUMS
+#   Nothing here uploads to Google Play: that is done in Play Console (docs/play/release.md).
+#   Without the upload key a tag fails loudly: a bundle signed with any other key is refused
+#   by Play.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Rebuild the release for this existing tag (vX.Y.Z)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: The voice and sherpa-onnx (pinned by SHA-256)
+        run: scripts/fetch-u-parts.sh
+
+      - name: Tests, licence check, the bundle
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          python3 scripts/check-licences.py
+          ./gradlew --no-daemon testPlayDebugUnitTest bundlePlayRelease
+
+      - name: Signed bundle
+        if: env.TAG != ''
+        env:
+          KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          PHOSPHOR_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          PHOSPHOR_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PHOSPHOR_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          REPORT_EMAIL: ${{ secrets.PLAY_REPORT_EMAIL }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::No upload key in the repository's secrets: no release without it (docs/play/release.md)"
+            exit 1
+          fi
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          [ "v$version" = "$TAG" ] || { echo "::error::$TAG, but app/build.gradle.kts says $version"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          PHOSPHOR_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew --no-daemon bundlePlayRelease "-Pphosphor.reportEmail=$REPORT_EMAIL"
+          rm -f "$RUNNER_TEMP/upload.jks"
+          mkdir -p dist
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/Phosphor-U-Play-$version.aab"
+          (cd dist && sha256sum *.aab > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_notes.py "$TAG" > notes.md
+          title="Phosphor U Play Edition ${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file notes.md
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$title" --notes-file notes.md --verify-tag
+          fi

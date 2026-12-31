@@ -31,7 +31,8 @@ this APK was made.
 | espeak-ng data (the espeak-ng authors), with Kokoro | GPL-3.0-or-later | COPYING.txt; source: https://github.com/espeak-ng/espeak-ng |
 | ONNX Runtime's C header, 1.17.3 (Microsoft), to call the ONNX Runtime above | MIT | onnxruntime/LICENSE |
 | PdfBox-Android 2.0.27.0 (Tom Roush), a port of Apache PDFBox and FontBox 2.0.27 (the Apache Software Foundation) | Apache-2.0, with its notices and the licences of the fonts and character maps in it | pdfbox/LICENSE, pdfbox/FONTBOX-LICENSE.txt, pdfbox/NOTICE.txt |
-| Bouncy Castle 1.87 (the Legion of the Bouncy Castle), used by PdfBox-Android | MIT | MIT-and-public-domain.txt |
+| Bouncy Castle 1.87 (the Legion of the Bouncy Castle), used by PdfBox-Android, and by the app to lock backups (Argon2id) | MIT | MIT-and-public-domain.txt |
+| Inter 4.1, the typeface (The Inter Project Authors) | SIL Open Font License 1.1 | inter/OFL.txt |
 | gson (Google), used by LiteRT-LM | Apache-2.0 | Apache-2.0.txt |
 | AndroidX, Jetpack Compose with Material 3 (Google) | Apache-2.0 | Apache-2.0.txt |
 | Kotlin standard library, kotlinx.coroutines, kotlinx.serialization (JetBrains) | Apache-2.0 | Apache-2.0.txt |

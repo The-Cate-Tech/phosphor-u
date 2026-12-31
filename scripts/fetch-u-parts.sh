@@ -14,7 +14,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 app="$root/app"
 cache="${PHOSPHOR_U_CACHE:-$HOME/.cache/phosphor-u}"
-mkdir -p "$cache" "$app/libs" "$app/src/main/assets/voice"
+mkdir -p "$cache" "$app/libs" "$root/voice/src/main/assets/voice"
 
 fetch() {  # url sha256 -> path in the cache
     local url="$1" sum="$2" out="$cache/$(basename "$1")"
@@ -31,7 +31,7 @@ gh=https://github.com/k2-fsa/sherpa-onnx/releases/download
 aar=$(fetch "$gh/v1.13.8/sherpa-onnx-1.13.8.aar" 633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96)
 cp "$aar" "$app/libs/"
 
-voice="$app/src/main/assets/voice"
+voice="$root/voice/src/main/assets/voice"
 # Whisper tiny.en until 0.19.0: Moonshine Base makes a third fewer mistakes and is quicker
 # on short sentences (docs/DECISIONS.md, Voice). The old folder goes so it can't ship.
 rm -rf "$voice/whisper"

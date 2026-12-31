@@ -8,7 +8,8 @@ who made a build.
 ## What's inside the APK, and under what
 
 Every part is under a licence that allows it inside a GPL-3.0 app: Apache-2.0, MIT and
-public domain flow into GPL-3.0, and espeak-ng's data is GPL-3.0 itself.
+public domain flow into GPL-3.0, espeak-ng's data is GPL-3.0 itself, and a font under the
+SIL Open Font License may be bundled with software under any licence.
 
 | Part | Licence | Used for |
 |---|---|---|
@@ -23,7 +24,8 @@ public domain flow into GPL-3.0, and espeak-ng's data is GPL-3.0 itself.
 | espeak-ng data (inside the Kokoro package) | GPL-3.0-or-later | turning words into sounds for Kokoro; source: https://github.com/espeak-ng/espeak-ng |
 | ONNX Runtime's C header 1.17.3 (`app/src/main/cpp/third_party/onnxruntime/`) | MIT | calling the ONNX Runtime above for Phosphor Pixel |
 | [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0 (Apache PDFBox and FontBox) | Apache-2.0 | the text of a PDF, for asking a file |
-| [Bouncy Castle](https://www.bouncycastle.org) 1.87 | MIT | used by PdfBox-Android for locked PDFs. PdfBox asks for 1.72; the app builds with a current one |
+| [Bouncy Castle](https://www.bouncycastle.org) 1.87 | MIT | used by PdfBox-Android for locked PDFs, and by the app for Argon2id when a backup is locked (0.22.0). PdfBox asks for 1.72; the app builds with a current one |
+| [Inter](https://rsms.me/inter/) 4.1 (four weights, `app/src/main/res/font/`) | SIL Open Font License 1.1 | the app's typeface (0.22.0). The OFL allows bundling in any software, GPL included; the fonts are unmodified and the licence travels with them |
 | gson | Apache-2.0 | used by LiteRT-LM |
 | AndroidX, Jetpack Compose with Material 3, Kotlin, kotlinx.coroutines, kotlinx.serialization | Apache-2.0 | the app itself |
 
@@ -37,7 +39,8 @@ story format are this app's own code: 0.20.0 added no library to it.
 
 **Models you download** are not part of the app. Each carries its own licence on its
 Hugging Face page; the app's download list names it (the starter, Gemma 4 E2B Heretic,
-is Apache-2.0).
+is Apache-2.0; the Play Edition's starter, Gemma 4 E2B in unsloth's GGUF conversion, is
+Apache-2.0 too).
 
 **The sprite model isn't in the app either.** Phosphor Pixel downloads
 [mini-pixel-art](https://huggingface.co/AnticPan/mini-pixel-art) when you ask for it. Its

@@ -46,6 +46,13 @@ object Notes {
         return s.copy(todo = todo.distinct(), dates = dates + lostDates(said, todo + dates + notes), notes = notes)
     }
 
+    /** The lines of a sorted dump that name a day (today or later), with the day: for the calendar. */
+    fun dated(text: String, today: java.time.LocalDate = java.time.LocalDate.now(), locale: java.util.Locale = java.util.Locale.getDefault()): List<Pair<String, java.time.LocalDate>> =
+        text.lines().mapNotNull { l ->
+            val what = l.trim().removePrefix("- [ ] ").removePrefix("- [x] ").removePrefix("- ").trim()
+            if (what.isEmpty() || what.startsWith("#")) null else Instant.dateIn(what, today, locale)?.let { what to it }
+        }.distinctBy { it.first.lowercase() }.take(8)
+
     private const val DAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
     private const val MONTHS = "january|february|april|june|july|august|september|october|november|december|(?<=in |on |by |of |this |next |last )march|(?<=in |on |by |this |next |last )may(?= \\w*(?:\\d|first|second|third|th)\\b)"
     private val WHEN = Regex("\\b($DAYS|$MONTHS|tomorrow|tonight|next (?:week|month|year)|\\d{1,2}/\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)|\\d{1,2}(?::\\d\\d)? ?(?:am|pm|a\\.m\\.|p\\.m\\.|o'clock))", RegexOption.IGNORE_CASE)

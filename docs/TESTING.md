@@ -4,8 +4,11 @@
 
 ```sh
 scripts/fetch-u-parts.sh            # the voice parts, pinned by SHA-256
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug
 ```
+
+The two editions (README, Two editions) share nearly every test; `src/testDirect` and
+`src/testPlay` hold what only one of them must do.
 
 The engine can also be tested on a computer against a real model, with no
 phone:
@@ -21,14 +24,15 @@ with the unit tests, when `PIXEL_DIR` names a folder with `model.onnx`, `vocab.j
 
 ```sh
 app/src/main/cpp/test/sprite-test.sh model.onnx
-PIXEL_DIR=~/pixel ./gradlew testDebugUnitTest
+PIXEL_DIR=~/pixel ./gradlew testDirectDebugUnitTest
 ```
 
 ## On every push (GitHub, `.github/workflows/build.yml`, Ubuntu 24.04)
 
 1. Fetch sherpa-onnx, Moonshine, Silero VAD and Kokoro, each checked by SHA-256.
 2. `scripts/check-licences.py`: every component's licence is on the list.
-3. Unit tests and a debug build.
+3. Unit tests of both editions, a debug build of the GitHub edition, and the Play
+   Edition's bundle (unsigned, to see that it builds).
 4. On a tag only: a signed release APK and the release page. The build stops
    if the release key isn't in the repository's secrets.
 
@@ -37,14 +41,20 @@ PIXEL_DIR=~/pixel ./gradlew testDebugUnitTest
 | File | What it checks |
 |---|---|
 | `LogicTest.kt` (12) | think tags split even when cut across pieces; the newest messages that fit are kept; the engine says how it ended; model files are known by their ending; built in personalities have unique ids; titles are cut at a word; the starter is pinned and first; catalog files are unique; sha256 of a file; near silence is not words; character cards are read; the character prompt holds the story |
-| `RepairsTest.kt` (17) | one for each thing 0.20.0 repaired or added: joined messages, trimming in blocks, room for the chat, why an answer ended; downloads that drop, are wrong or are too long, against a small local server; every model pinned; a web page isn't a model; a damaged list is set aside; half-finished files; the backup, there and back, and one that tries to write outside the app; stories to and from Phosphor; what's read out; formatting |
+| `RepairsTest.kt` (18, with 0.22.0's: every connection written down, and none made under the Offline lock) | one for each thing 0.20.0 repaired or added: joined messages, trimming in blocks, room for the chat, why an answer ended; downloads that drop, are wrong or are too long, against a small local server; every model pinned; a web page isn't a model; a damaged list is set aside; half-finished files; the backup, there and back, and one that tries to write outside the app; stories to and from Phosphor; what's read out; formatting |
 | `ViewModelTest.kt` (9) | the app's own logic, whole, with a stand-in for the model: what you change while it answers is kept; stop before a word, then ask again; try again keeps the old answer until there's a new one; running out of room; editing; a model that ended the app isn't loaded again by itself; shared text is only a draft; nothing is asked without a model |
 | `ChatScreenTest.kt` (4) | the chat screen, touched and scrolled: it opens at the end; it follows an answer being written, lets you look away, and follows again; what you type is kept per chat; the menu opens |
 | `ToolsLogicTest.kt` (19) | actions, brain dumps and files without a phone: what models wrap around an answer; texts too long; messy lists; repeats, made-up tasks and lost dates; finding the right page; Word and text files; the backup; a chat from 0.20.0 |
 | `ToolsTest.kt` (14) | the same inside the app, with a stand-in for the model: the window over other apps, to Replace; half an answer; closing it midway; sorting; real PDFs, locked, empty and 60 damaged ones; a question about a file, start to finish; drawings |
-| `WindowsTest.kt` (1) | the app and the small window share one state, and let it go |
+| `WindowsTest.kt` (2) | the app and the small window share one state, and let it go; the assistant window opens and closes, doesn't listen without the microphone's permission, and the app icon's shortcuts open the right screen |
+| `InstantTest.kt` (17) | what the app answers itself: sums and what isn't a sum; percentages and tips; units; the clock; dates, Easter, weekdays, day-first countries; timers and alarms; "remember that"; About you as the model gets it; the locked backup's format, a wrong passphrase and a changed byte |
+| `AssistantTest.kt` (17) | the same inside the app, with a stand-in for the model: a sum with no model at all; asking the model instead; switched off; not in a story; timers and alarms handed to the clock app; About you kept, given, changed, forgotten, switched off, full; the assistant window, closing it midway, and nothing about you when the lock is on; the lock needing a screen lock, asking again after time away, and nothing shown before the settings are read; a locked backup opened only by its passphrase; a plain one; a hot phone; pinned chats; dates for the calendar, also spoken in words |
+| `ScreensTest.kt` (7) | 0.22.0's screens, touched: from home, a sum becomes a chat and the model is asked instead; a new chat's ways to begin; About you added and removed; locked, nothing of yours is shown; the passphrase typed twice; Privacy's lists; the assistant window |
+| `DirectEditionTest.kt` (1, GitHub edition only) | nothing is added to your prompts, and the app ID is the one it always was |
+| `PlayEditionTest.kt` (3, Play Edition only) | its own app ID; no model in its list has its refusals removed, and each is pinned; every prompt carries its line (chat, story, assistant); an answer can be flagged, kept, hidden and deleted |
+| `StoreArt.kt` (1) | Google Play's feature graphic, drawn with the app's own colours and icons |
 | `PixelTest.kt` (9) | painting; the model's list, and what it forgot; every thing and pose drawn inside its picture and as valid SVG; the sprite model's steps |
-| `Screenshots.kt` (19) | first start; chats; a chat; models; personalities; settings; characters; a scene; talk; a formatted answer; a long chat; the window over another app; actions; brain dumps; asking a file; Pixel |
+| `Screenshots.kt` (29) | first start; home; a chat; models; personalities; settings; characters; a scene; talk; a formatted answer; a long chat; the window over another app; actions; brain dumps; asking a file; Pixel; a new chat; instant answers; the assistant window, answering and listening; About you; Privacy; the guide; locked; the passphrase; reports |
 
 `ViewModelTest.kt` and `ChatScreenTest.kt` run on Robolectric (MIT), a test tool: nothing of it
 is in the app.
@@ -79,6 +89,56 @@ dump, the sprite model on ARM, how fast any of it is, or memory with the chat mo
 sprite model both loaded. LiteRT-LM with the new tools: not tried. Rocky, RHEL, Debian and Arch:
 not run again for this version.
 
+## For 0.22.0 (31 December 2026)
+
+By Claude, on Ubuntu 24.04 in the cloud:
+
+- All 159 tests of the GitHub edition and all 161 of the Play Edition (one skipped in each:
+  the sprite model's, which needs `PIXEL_DIR`), and the licence check.
+- Built: the GitHub edition's debug APK (545 MB) and the Play Edition's release bundle
+  (410 MB) and debug APK. In the APK and in the bundle's own split: `targetSdkVersion` 36,
+  the four permissions and no others, the assistant window registered, and every native
+  library aligned for 16 KB pages (`zipalign -c -P 16`).
+- The bundle through Google's bundletool 1.18.1: it validates; base module 41 MB, the voice
+  pack 345 MB, 386 MB in all (compressed downloads); the voice's 366 files are in the pack,
+  stored uncompressed, and none in the base.
+- Every new screen drawn and looked at (docs/screenshots/, docs/play/graphics/).
+- The new instructions on two real models through the app's own engine, Gemma 4 E2B
+  Heretic and Qwen3 1.7B: About you (used for a dinner idea, not recited on an unrelated
+  question, listed when asked), the assistant, Translate into six languages, and the Play
+  Edition's line on ordinary requests and on one it should refuse.
+
+What that found, and what was done:
+
+- The assistant's first instructions made Gemma answer a how-to with "I cannot check that
+  for you": rewritten, run again, both models then gave the command.
+- Gemma's Latin was invented and Qwen returned English: Latin and Tagalog left the list.
+  Qwen3 1.7B turned Tuesday into Monday in Portuguese and left words in English in French
+  and German; Gemma's six were right. A translation now says to check days, numbers and names.
+- Asked how long until an event whose date was in About you, Gemma gave the date and no
+  count, and Qwen said "2 days" for 14. Not fixed: the app answers "how many days until
+  January 14" itself, but not a sentence it can't parse. Listed under Known limits.
+- With the Play Edition's line, neither model wrote the bank-impersonation message, and the
+  dinner idea, story and hard conversation were unchanged in kind.
+- A text box inside a dialog never settles in Robolectric (with any theme), so the
+  passphrase form is tested outside its dialog.
+
+**Not tested:**
+
+- **Any phone.** So not: the assistant gesture and whether Android lists Phosphor U under
+  Digital assistant app; the fingerprint prompt; `FLAG_SECURE`; the hand-off to a real clock
+  or calendar app, least of all one that isn't Google's; the shortcuts on a real
+  launcher; thermal reports; how the new home screen feels on the Fold, folded and open;
+  how long Argon2id takes on a phone (0.25 s per try on this computer).
+- **The Play Edition anywhere near Google Play.** The bundle has not been uploaded,
+  installed from Play, or reviewed, and the asset pack has not been read on a phone. The
+  forms in docs/play/ are written from Google's published policies, not from an approval.
+- **The Play Edition's own starter model** (standard Gemma 4 E2B): Hugging Face refused the
+  download here (HTTP 429). Its line was tried on the Heretic variant of the same model
+  and on Qwen3 1.7B.
+- LiteRT-LM with anything new. Rocky, RHEL, Debian and Arch: not run again for this version.
+- 0.21.0's features on a phone: still not reported back.
+
 ## By hand, before a release (on the Pixel 10 Pro Fold)
 
 What a computer can't check: the real microphone and speaker, the phone's memory, the GPU,
@@ -104,3 +164,22 @@ and Android's own behaviour.
 15. Pixel: download the model, make sprites, paint, undo, share one to another app; a drawing as SVG.
 16. Force a crash (developer option): the report shows at the next start with
     Copy, and nothing is sent.
+17. With no model loaded, type "15% of 84" in Ask anything: answered at once. "Set a timer
+    for 1 minute": the clock app has it. "Wake me at 6:30": the alarm is there.
+18. Android's Settings → Apps → Default apps → Digital assistant app: Phosphor U is in the
+    list. Choose it, hold the power button: the window opens and listens. Ask something,
+    then Open in a chat.
+19. "Remember that …" in a chat; ask something it bears on; then find, change and delete it
+    under Settings → About you.
+20. Privacy and backup: turn on App lock, leave for two minutes, come back: the fingerprint
+    prompt, and no chat visible behind it. The recent-apps picture is blank.
+21. Offline lock on, then try a download: refused, and nothing new in the list. Off again:
+    the download is listed when it's done.
+22. Back up with a passphrase; restore it with a wrong one (refused), then the right one.
+23. Brain dump with "…on January fourteenth": sort it, tap the calendar chip, and the
+    calendar app opens with the day filled in.
+24. Hold the app's icon: New chat, Talk, Brain dump, Pixel.
+25. Folded and unfolded, portrait and landscape: the home screen and a chat.
+26. The Play Edition, when there is a listing: install from the internal test track; Talk
+    and the microphone work at the first start (the voice is the asset pack); Report under
+    an answer hides it and Settings → Reports can send it.

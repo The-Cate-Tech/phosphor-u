@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.catetech.phosphor.u.data.Action
 import org.catetech.phosphor.u.data.Actions
 import org.catetech.phosphor.u.data.Downloader
+import org.catetech.phosphor.u.data.Memory
 import org.catetech.phosphor.u.data.Note
 import org.catetech.phosphor.u.data.Notes
 import org.catetech.phosphor.u.data.PixelCatalog
@@ -32,7 +33,12 @@ import java.io.File
 data class Quick(val text: String, val readOnly: Boolean, val action: Action? = null, val answer: String = "",
                  val working: Boolean = false, val done: Boolean = false, val problem: String = "")
 
+/** The assistant window (hold the power button, or however your phone calls its assistant). */
+data class Assist(val asked: String = "", val answer: String = "", val working: Boolean = false, val byApp: Boolean = false,
+                  val listening: Boolean = false, val hearing: Boolean = false, val problem: String = "")
+
 data class ToolState(
+    val assist: Assist? = null,
     val actions: List<Action> = Actions.builtIn,
     val quick: Quick? = null,
     val notes: List<Note> = emptyList(),
@@ -113,6 +119,79 @@ class Tools(private val vm: UViewModel, preview: ToolState?) {
             }) }
         }
     }
+
+    /** Read text out loud, or stop reading (the action window's Listen). */
+    fun listen(text: String) { if (vm.speaker.busy()) vm.speaker.hush() else vm.speaker.say(text.take(6000), 0) }
+
+    // ------------------------------------------------------------ the assistant window
+    private fun assist(f: (Assist) -> Assist) = _t.update { s -> s.assist?.let { s.copy(assist = f(it)) } ?: s }
+    private var assistJob: Job? = null
+    private var hearJob: Job? = null
+
+    fun assistOpen() { assistClose(); _t.update { it.copy(assist = Assist()) } }
+
+    fun assistClose() {
+        vm.ears.endConversation()
+        if (assistJob?.isActive == true) vm.stopOnce(ASSIST)
+        if (_t.value.assist != null) vm.speaker.hush()
+        _t.update { it.copy(assist = null) }
+    }
+    fun assistStop() { vm.stopOnce(ASSIST); vm.speaker.hush() }
+
+    /** aloud: it was asked by voice, so it's answered by voice too. */
+    fun assistAsk(text: String, aloud: Boolean = false) {
+        val q = text.trim().ifEmpty { return }
+        if (_t.value.assist?.working == true) return
+        vm.speaker.hush()
+        vm.instant(q)?.let { r ->
+            val said = vm.perform(r.act) ?: r.text
+            assist { Assist(asked = q, answer = said, byApp = true) }
+            if (aloud) vm.speaker.say(said, 0)
+            return
+        }
+        assist { Assist(asked = q, working = true) }
+        assistJob = scope.launch {
+            vm.settled()  // called by a gesture with the app closed: the model may still be loading
+            val so = StringBuilder()
+            // this window opens without the app's lock, so with the lock on it's told nothing about you
+            val system = if (vm.state.value.settings.lock) Memory.frame(ASSIST_SYSTEM, emptyList()) else vm.framed(ASSIST_SYSTEM)
+            val r = vm.askOnce(ASSIST, system, q, GenOptions(0.6f, 0.95f, 40, 400, "off")) { piece ->
+                so.append(piece); val now = so.toString(); assist { it.copy(answer = now) }
+                if (aloud) vm.speaker.feed(piece, 0)
+            }
+            if (aloud && r.stop != "stopped") vm.speaker.finish(0)
+            assist { it.copy(answer = so.toString().trim(), working = false, problem = when {
+                r.error.isNotEmpty() -> r.error
+                r.stop == "length" -> "That's as long as an answer gets here. Open it in a chat to go on."
+                else -> ""
+            }) }
+        }
+    }
+
+    /** Listens for one thing you say, then answers it. */
+    fun assistHear() {
+        val a = _t.value.assist ?: return
+        if (a.listening || a.working || hearJob?.isActive == true || vm.state.value.talking || _t.value.dump != null) return
+        if (!vm.holdSound { assistStopHearing() }) { assist { it.copy(problem = "Another app is using the sound.") }; return }
+        vm.speaker.hush()
+        vm.ears.beginConversation()
+        assist { it.copy(listening = true, hearing = false, problem = "") }
+        hearJob = scope.launch(Dispatchers.IO) {
+            var heard: String? = null
+            try {
+                vm.ears.warm(vm.state.value.settings.pause)
+                vm.ears.converse(pauseS = { vm.state.value.settings.pause }, paused = { false },
+                    onSpeech = { now -> assist { it.copy(hearing = now) } },
+                    onHeard = { said -> heard = said; vm.ears.endConversation() })
+            } catch (t: Throwable) { assist { it.copy(problem = "The microphone didn't work: ${t.message ?: t}") } }
+            finally {
+                vm.releaseSound()
+                assist { it.copy(listening = false, hearing = false) }
+            }
+            heard?.takeIf { it.isNotBlank() && _t.value.assist != null }?.let { said -> launch(Dispatchers.Main) { assistAsk(said, aloud = true) } }
+        }
+    }
+    fun assistStopHearing() = vm.ears.endConversation()
 
     // ------------------------------------------------------------ brain dump
     private var dumpJob: Job? = null
@@ -309,9 +388,13 @@ class Tools(private val vm: UViewModel, preview: ToolState?) {
         return File(dir, ArtImage.fileName(a, ".png")).apply { writeBytes(ArtImage.png(ArtImage.of(a, true))) }
     }
 
-    fun close() { vm.ears.endDictation(); pixelStopMaking = true; pixelStop = true; Thread { closePixel() }.start() }
+    fun close() { vm.ears.endConversation(); vm.ears.endDictation(); pixelStopMaking = true; pixelStop = true; Thread { closePixel() }.start() }
 
     companion object {
-        const val QUICK = "some text"; const val SORT = "a brain dump"; const val DRAW = "a drawing"
+        const val QUICK = "some text"; const val SORT = "a brain dump"; const val DRAW = "a drawing"; const val ASSIST = "a quick question"
+        // (told it runs "on the phone itself", Gemma 4 E2B answered a how-to with "I can't check that for you": docs/TESTING.md)
+        const val ASSIST_SYSTEM = "You are a helpful assistant answering one quick question. Answer in one to three plain spoken sentences, with no " +
+            "lists or markdown, because the answer may be read out loud. When asked how to do something, explain how. You can't look anything up, " +
+            "so if a question needs news or other live information, say in a few words that you can't know that."
     }
 }

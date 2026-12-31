@@ -24,15 +24,17 @@ val signing = Properties().apply {
 
 android {
     namespace = "org.catetech.phosphor.u"
+    // built against Android 15's SDK and targeting Android 16: nothing of 16's own is used, and
+    // the screenshot tests' drawing library (Paparazzi 1.3.5) stops at 15 (docs/DECISIONS.md)
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "org.catetech.phosphor.u"
         minSdk = 31
-        targetSdk = 35
-        versionCode = 2100  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
-        versionName = "0.21.0"
+        targetSdk = 36  // Android 16: Google Play takes nothing older from a new app (docs/DECISIONS.md)
+        versionCode = 2200  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
+        versionName = "0.22.0"
         ndk { abiFilters += "arm64-v8a" }  // phones; the voice and engines ship arm64 only
         externalNativeBuild {
             cmake {
@@ -41,6 +43,26 @@ android {
             }
         }
     }
+    // Two editions from one source (docs/DECISIONS.md, Two editions):
+    //   direct  the APK on GitHub: everything inside, nothing of Google's needed
+    //   play    Google Play: its own app ID, so both can be on one phone; the voice in an asset
+    //           pack; the model list and the reporting Play's rules ask for (src/play)
+    flavorDimensions += "edition"
+    productFlavors {
+        create("direct") { dimension = "edition" }
+        create("play") {
+            dimension = "edition"
+            applicationIdSuffix = ".play"
+            // where "Report" on an answer can send it, if you choose to: your support address
+            buildConfigField("String", "REPORT_EMAIL", "\"${(findProperty("phosphor.reportEmail") as String?).orEmpty()}\"")
+        }
+    }
+    // the voice: inside the APK for direct (and for a Play debug build, to try on a phone);
+    // the Play bundle gets it as the asset pack instead
+    sourceSets.getByName("direct").assets.srcDir("../voice/src/main/assets")
+    sourceSets.create("playDebug").assets.srcDir("../voice/src/main/assets")
+    assetPacks += ":voice"
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -85,6 +107,8 @@ android {
         unitTests.all {  // Robolectric fetches Android's own classes itself: from the same mirror
             it.systemProperty("robolectric.dependency.repo.id", "maven-central-mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            // -Pphosphor.store: the screenshots drawn at Google Play's size (scripts/play-graphics.sh)
+            (findProperty("phosphor.store") as String?)?.let { v -> it.systemProperty("phosphor.store", v) }
         }
     }
     androidResources { noCompress += listOf("onnx", "bin", "txt") }

@@ -44,6 +44,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -79,6 +81,7 @@ import androidx.core.content.FileProvider
 import org.catetech.phosphor.u.UState
 import org.catetech.phosphor.u.UViewModel
 import org.catetech.phosphor.u.data.Action
+import org.catetech.phosphor.u.data.Actions
 import org.catetech.phosphor.u.data.Handoff
 import org.catetech.phosphor.u.data.Note
 import org.catetech.phosphor.u.data.Notes
@@ -101,6 +104,7 @@ fun ActionWindow(vm: UViewModel, onReplace: (String) -> Unit, onOpen: () -> Unit
     val q = t.quick ?: return
     val clip = LocalClipboardManager.current
     var own by rememberSaveable { mutableStateOf("") }
+    var languages by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClickLabel = "Close", interactionSource = null, indication = null) { if (!q.working) onClose() }
         .statusBarsPadding().navigationBarsPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.padding(10.dp).widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Modern.bg)
@@ -116,7 +120,7 @@ fun ActionWindow(vm: UViewModel, onReplace: (String) -> Unit, onOpen: () -> Unit
                     }, color = if (s.started && s.loaded == null && s.loading == null) Modern.amber else Modern.dim, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = onClose, modifier = Modifier.says("Close")) { Text("✕", color = Modern.label, fontSize = 16.sp) }
+                IconBtn(Glyph.Close, "Close", onClick = onClose)
             }
             Text(q.text.trim(), color = Modern.dim, fontSize = 13.sp, maxLines = if (q.action == null) 4 else 2, overflow = TextOverflow.Ellipsis,
                  modifier = Modifier.padding(vertical = 8.dp))
@@ -126,11 +130,21 @@ fun ActionWindow(vm: UViewModel, onReplace: (String) -> Unit, onOpen: () -> Unit
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     t.actions.forEach { a -> Chip(a.name, enabled = !q.working, active = q.action?.id == a.id) { vm.tools.run(a) } }
+                    Box {
+                        Chip("Translate", enabled = !q.working, active = q.action?.id == "a-translate", icon = Glyph.Globe) { languages = true }
+                        DropdownMenu(languages, { languages = false }) {
+                            (listOf(s.settings.language) + Actions.LANGUAGES).distinct().forEach { l ->
+                                DropdownMenuItem(text = { Text("Into $l") }, onClick = {
+                                    languages = false; vm.saveSettings(s.settings.copy(language = l)); vm.tools.run(Actions.translate(l)) })
+                            }
+                        }
+                    }
+                    Chip("Listen", icon = Glyph.Speaker) { vm.tools.listen(q.text) }
                 }
                 OutlinedTextField(own, { own = it }, singleLine = true, colors = fieldColors(), shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp), placeholder = { Text("Or say what to do with it", color = Modern.dim) },
                     trailingIcon = { TextButton(enabled = own.isNotBlank() && !q.working, modifier = Modifier.says("Do it"),
-                        onClick = { vm.tools.run(Action("own", "Yours", own.trim())) }) { Text("↑", fontSize = 18.sp) } })
+                        onClick = { vm.tools.run(Action("own", "Yours", own.trim())) }) { Icon(Glyph.Send, tint = if (own.isNotBlank() && !q.working) Modern.accent else Modern.disabled) } })
                 if (q.action != null) {
                     Spacer(Modifier.height(10.dp))
                     Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(14.dp)).background(Modern.face)
@@ -138,12 +152,16 @@ fun ActionWindow(vm: UViewModel, onReplace: (String) -> Unit, onOpen: () -> Unit
                         if (q.answer.isNotEmpty()) SelectionContainer { Text(q.answer, color = Modern.text, fontSize = 16.sp) }
                         else if (q.working) Text(if (s.loading != null || !s.started) "Waiting for the model to load…" else "Reading it…", color = Modern.dim)
                         if (q.problem.isNotEmpty()) Text(q.problem, color = Modern.amber, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                        // (Qwen3 1.7B turned Tuesday into Monday in Portuguese: docs/TESTING.md)
+                        if (q.done && q.action?.id == "a-translate") Text("Check days, numbers and names: a phone-sized model can get them wrong.",
+                            color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (q.working) Button(onClick = vm.tools::quickStop, colors = quiet, modifier = Modifier.weight(1f)) { Text("Stop", color = Modern.red) }
                         else {
                             Button(enabled = q.answer.isNotEmpty(), onClick = { clip.setText(AnnotatedString(q.answer)); onClose() }, colors = quiet,
                                    modifier = Modifier.weight(1f)) { Text("Copy") }
+                            Button(enabled = q.answer.isNotEmpty(), onClick = { vm.tools.listen(q.answer) }, colors = quiet, modifier = Modifier.weight(1f)) { Text("Listen") }
                             if (!q.readOnly) Button(enabled = q.done, onClick = { onReplace(q.answer) }, modifier = Modifier.weight(1f)) { Text("Replace") }
                         }
                     }
@@ -163,7 +181,7 @@ fun ActionsScreen(vm: UViewModel) {
         TopBar("Actions", "one tap on text, in any app", back = { vm.go("chats") })
         LazyColumn(Modifier.weight(1f)) {
             item {
-                Text("Select text in any app, then tap Phosphor U in the menu over it (it may be under ⋮). Pick an action, and the " +
+                Text("Select text in any app, then tap Phosphor U in the menu over it (it may be under the three dots). Pick an action, and the " +
                      "answer can take the text's place. Nothing leaves this phone.", color = Modern.label, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
                 HorizontalDivider(color = Modern.edge)
             }
@@ -233,7 +251,7 @@ fun DumpScreen(vm: UViewModel, s: UState) {
                 HorizontalDivider(color = Modern.edge.copy(alpha = 0.5f))
             }
         }
-        Button(onClick = { start(null) }, enabled = !s.talking && !s.listening, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("🎙  Start talking") }
+        Button(onClick = { start(null) }, enabled = !s.talking && !s.listening, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Icon(Glyph.Mic, tint = Modern.panel, size = 18.dp); Text("  Start talking") }
     }
 }
 
@@ -263,6 +281,21 @@ private fun NoteScreen(vm: UViewModel, s: UState, n: Note, onBack: () -> Unit, o
             if (n.text.isNotBlank()) {
                 Checks(n.text) { vm.tools.saveNote(n.copy(text = it)) }
                 Row { Act("Edit") { editing = "text" } }
+                // a line with a date in it can go into your calendar: your calendar app opens with it filled in, and you save it there
+                val dated = remember(n.text) { Notes.dated(n.text) }
+                if (dated.isNotEmpty()) {
+                    Text("Put in your calendar", color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+                    dated.forEach { (what, day) ->
+                        Chip(what.take(34) + (if (what.length > 34) "…" else "") + " · " + day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")),
+                             Modifier.padding(bottom = 6.dp), icon = Glyph.Calendar) {
+                            val at = day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                                .putExtra(android.provider.CalendarContract.Events.TITLE, what).putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+                                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, at).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, at)) }
+                                .onFailure { vm.fail("No calendar app on this phone took it.") }
+                        }
+                    }
+                }
                 HorizontalDivider(color = Modern.edge, modifier = Modifier.padding(vertical = 12.dp))
             }
             Text("What you said", color = Modern.dim, fontSize = 12.sp)
@@ -270,7 +303,7 @@ private fun NoteScreen(vm: UViewModel, s: UState, n: Note, onBack: () -> Unit, o
                 fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp)) }
             if (!live) Row { Act("Edit") { editing = "said" } }
         }
-        if (live) Button(onClick = vm.tools::endDump, enabled = t.dumpPhase != "finishing", modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("■  Done talking") }
+        if (live) Button(onClick = vm.tools::endDump, enabled = t.dumpPhase != "finishing", modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("Done talking") }
         else Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             if (sorting) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Sorting it… ${t.sortStep}", color = Modern.amber, modifier = Modifier.weight(1f)); TextButton(onClick = vm.tools::stopSort) { Text("Stop") }
@@ -278,7 +311,7 @@ private fun NoteScreen(vm: UViewModel, s: UState, n: Note, onBack: () -> Unit, o
             else Button(onClick = { vm.tools.sort(n) }, enabled = s.loaded != null && s.live == null && s.working == null && n.said.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()) { Text(if (s.loaded == null) "Sort it (load a model first)" else if (n.text.isBlank()) "Sort it" else "Sort it again") }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("🎙 Add more", enabled = !sorting, onClick = onMore)
+                Chip("Add more", enabled = !sorting, icon = Glyph.Mic, onClick = onMore)
                 Chip("Save .md") { keep.launch(Handoff.fileName(n.title.ifBlank { "brain dump" })) }
                 Chip("Share") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, (n.text.ifBlank { n.said }).take(200_000)), null)) }
@@ -316,7 +349,7 @@ private fun Checks(text: String, onChange: (String) -> Unit) {
                 }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Modern.accent else Modern.bg)
                         .border(1.5.dp, if (on) Modern.accent else Modern.label, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-                        if (on) Text("✓", color = Modern.bg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        if (on) Icon(Glyph.Check, tint = Modern.bg, size = 14.dp)
                     }
                     Text(box.groupValues[2], color = if (on) Modern.dim else Modern.text, fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
                 }

@@ -115,6 +115,22 @@ class RepairsTest {
         assertFalse(File(tmp.root, "m.gguf.part").exists())
     }
 
+    @Test fun everyConnectionIsWrittenDownAndTheOfflineLockMakesNone() = Server(body, drops = 0).use { s ->
+        val seen = ArrayList<org.catetech.phosphor.u.data.Connection>()
+        Downloader.onConnection = { seen += it }
+        try {
+            Downloader.fetch(s.url, File(tmp.root, "a.gguf"), { _, _ -> }, { false }, sha(body))
+            assertEquals(1, seen.size); assertEquals("127.0.0.1", seen[0].hosts); assertEquals("a.gguf", seen[0].what)
+            assertEquals(body.size.toLong(), seen[0].bytes); assertTrue(seen[0].ok)
+            try { Downloader.fetch(s.url, File(tmp.root, "b.gguf"), { _, _ -> }, { false }, sha(ByteArray(3))); fail("kept it") } catch (_: IOException) {}
+            assertEquals(2, seen.size); assertFalse(seen[1].ok)   // a download that failed still contacted something: it's listed
+            Downloader.offline = { true }
+            try { Downloader.fetchPatiently(s.url, File(tmp.root, "c.gguf"), { _, _ -> }, { false }, null, waitMs = 1); fail("it went out") }
+            catch (e: IOException) { assertTrue(e.message!!.contains("Offline lock")) }
+            assertEquals(2, s.hits); assertEquals(2, seen.size); assertFalse(File(tmp.root, "c.gguf").exists())
+        } finally { Downloader.offline = { false }; Downloader.onConnection = {} }
+    }
+
     @Test fun aWrongFileNeverBecomesAModel() = Server(body, drops = 0).use { s ->
         val dest = File(tmp.root, "m.gguf")
         try { Downloader.fetchPatiently(s.url, dest, { _, _ -> }, { false }, sha(ByteArray(3)), waitMs = 1); fail("kept it") } catch (_: IOException) {}

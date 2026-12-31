@@ -2,7 +2,9 @@
 # Copyright (C) 2026 Dennis Godowsky
 #
 # Phosphor U's builds.
-# - Every push and pull request: the unit tests, the licence check and a debug build.
+# - Every push and pull request: the unit tests of both editions, the licence check, a debug
+#   build of the GitHub edition and the Play Edition's bundle (unsigned: it's built to see
+#   that it builds, and isn't published from here).
 # - A tag vX.Y.Z (scripts/tag-release.sh makes one): the same, then the APK built and
 #   signed with the release key from the repository's secrets, and published as a
 #   GitHub release with these files:
@@ -50,7 +52,7 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           python3 scripts/check-licences.py
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug bundlePlayRelease
 
       - name: Signed release APK
         if: env.TAG != ''
@@ -67,10 +69,10 @@ jobs:
           version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           [ "v$version" = "$TAG" ] || { echo "::error::$TAG, but app/build.gradle.kts says $version"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          PHOSPHOR_KEYSTORE="$RUNNER_TEMP/release.jks" ./gradlew --no-daemon assembleRelease
+          PHOSPHOR_KEYSTORE="$RUNNER_TEMP/release.jks" ./gradlew --no-daemon assembleDirectRelease
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/Phosphor-U-$version.apk"
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk "dist/Phosphor-U-$version.apk"
           cp "dist/Phosphor-U-$version.apk" dist/Phosphor-U.apk
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$signer" verify --print-certs "dist/Phosphor-U-$version.apk" | head -3

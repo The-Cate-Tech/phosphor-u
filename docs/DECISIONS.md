@@ -284,7 +284,8 @@ service, no account, no Google Play services.
 **A backup you make, not one that happens (0.20.0).** Android's backup stays off, which also
 meant a lost phone lost everything. The backup is a zip of plain JSON, so it can be read
 without this app. It isn't encrypted, and the screen says so: a password that's forgotten
-loses the chats as surely as no backup. Restoring adds to what's there, keeps the newer of
+loses the chats as surely as no backup. (0.22.0 offers a passphrase, and keeps the plain
+zip as a choice: see Locks and the locked backup.) Restoring adds to what's there, keeps the newer of
 two copies, and never uses a name inside the zip as a path.
 
 **Shared text is a draft (0.20.0).** Any app can hand text to Phosphor U, so nothing is
@@ -311,6 +312,154 @@ catches them and gives a reason instead.
 limits how much cloud machines may fetch, and a build of 0.20.0 failed on it. The mirror
 holds the same files, and Central is still there when something isn't on it. A release
 that can't be built because a server is busy isn't a release.
+
+## Answers by code, an assistant, and About you (0.22.0)
+
+**Facts come from code, words from the model.** A 2B model asked for 18% of 64.50, or the
+days until Easter, answers fluently and is often wrong. So the app answers those itself
+(`Instant.kt`): arithmetic with a small parser, percentages and tips, units, the clock,
+dates (Easter by the Gregorian reckoning, weekdays, named days), timers and alarms. The
+alternative was to give the model a calculator tool, as other apps do. That still needs a
+model loaded, a model that calls the tool correctly, and seconds of waiting, for something
+code does in a millisecond.
+
+- **Only a whole message that is plainly one of these.** "what is 12/25" is a sum; a bare
+  "12/25" might be a date, and "555-1234" a phone number, so those go to the model. Wrong
+  guesses here would be worse than no feature.
+- **It says who answered:** *Worked out by the app, not a model*, with **Ask the model
+  instead**. An answer that looks like the model's but isn't would be a small lie.
+- **Not in character stories or when asking about a file:** a story isn't interrupted by
+  arithmetic, and a question about a file is about the file.
+- **Timers, alarms and calendar entries are handed to your own apps** (Android's standard
+  intents). The app sets nothing itself and needs no permission to read your calendar.
+- **It can be switched off** (Settings), for people who want every word from the model.
+
+**The assistant is an ordinary window, not a "voice interaction service".** Android offers
+two ways to be the assistant. The full one can read the screen and wake on a word, and is
+what a trustworthy offline app should not ask for. The plain one (an activity that answers
+`ACTION_ASSIST`) just opens. Phosphor U uses that: it gets nothing from the screen behind
+it. It answers in one to three sentences, speaks when you spoke, and **Open in a chat**
+carries the exchange on.
+
+**About you is a list you wrote, not a profile the app builds.** Other apps have the model
+extract "memories" from chats, or search old chats with an embedding model. Both put words
+in the list that you never said, and the second needs another model in memory. Here the list
+is your own sentences (at most 60 of 240 characters), added by you, shown in full, edited
+and deleted by you. With today's date it goes at the end of the personality's
+instructions. Small models then answered "what's for dinner?" with a vegetarian dish and
+didn't recite the list on an unrelated question (docs/TESTING.md). Not given to characters
+(a monk in 1327 shouldn't know your Linux distribution) or with a file.
+
+**The assistant's instructions were rewritten after a real model misread them.** Told it
+was "the assistant on someone's phone, running on the phone itself", Gemma 4 E2B answered
+"how do I see which process is using port 8080" with "I cannot check that for you as I am
+only running on the phone". The words describing where it runs were taken as limits on
+what it may explain. They now say what to do: answer briefly, explain how when asked, and
+say so when a question needs live information.
+
+**Translate offers six languages, the ones seen to work.** Latin and Tagalog were in the
+first list; Gemma's Latin was invented words and Qwen3 1.7B returned the English unchanged,
+so they went. Any language can still be asked for in words. Qwen3 1.7B also turned Tuesday
+into Monday in Portuguese, so a translation carries a line: check days, numbers and names.
+
+## Locks and the locked backup (0.22.0)
+
+**The app lock is Android's own prompt.** `BiometricPrompt` with a strong biometric or the
+phone's PIN, pattern or password: the app never sees any of them, and there is no second
+PIN of the app's own to forget. Until the settings are read at start nothing of yours is
+drawn, so a locked app never flashes a chat list. It asks again after a minute away, sets
+`FLAG_SECURE` (no screenshots, a blank recent-apps picture), and if the phone's screen lock
+is removed it turns itself off and says so rather than locking you out.
+
+**What the lock is not.** It doesn't encrypt the app's files: Android already keeps them
+from other apps and encrypts them with the phone's lock, and a second layer would need a
+key kept somewhere on the same phone. And the two small windows (over selected text, and
+the assistant) open without it, because an assistant that needs a fingerprint for "set a
+timer" isn't one; so with the lock on, the assistant isn't given About you.
+
+**The locked backup: Argon2id and AES-256-GCM, and a format written down.** 0.20.0 left
+backups plain on purpose: a forgotten password loses the chats. That stays a choice, but
+the default offered is now a passphrase, because a backup is the one copy that leaves the
+phone. The file is `PHOSPHOR-U-LOCKED`, a version byte, the Argon2id cost (64 MiB, 3
+passes), a 16-byte salt, a 12-byte nonce, then the zip encrypted with AES-256-GCM, with
+everything before it authenticated too (`Vault.kt`). Argon2id comes from Bouncy Castle,
+which the app already carried for PDFs; AES-GCM is Android's own. No new library. The
+passphrase is typed twice, is at least 8 characters, and is never written anywhere: if
+Android restarts the app while its file picker is open, nothing is written, rather than
+falling back to an unlocked file.
+
+**Every connection is written down; one switch refuses them all.** "It never phones home"
+is a claim; a list is evidence. The one piece of network code (`Downloader`) records each
+host it contacts, for which file, how many bytes and whether it finished, and the Offline
+lock makes it refuse before any connection is opened. The list holds the last 300.
+
+**A hot phone stops the answer.** Android reports thermal status; at *severe* the app says
+so once, at *critical* it stops the model. Letting Android throttle the whole phone to a
+crawl helps nobody.
+
+## The look (0.22.0)
+
+**The app draws its own icons.** The chips were emoji, which every phone maker draws
+differently and which can't take the colour of what they sit in. `Icons.kt` is 29 small
+line drawings on a 24-unit grid, in the suite's look: thin white lines for structure,
+colour only for meaning. No icon font, no library.
+
+**Inter, bundled (OFL-1.1).** The design guide names it. The system font differs by phone
+maker; four weights of Inter are 0.8 MB.
+
+**Small print set tighter.** Text was set by size alone and inherited a 16 sp body's 24 sp
+line, so 12 sp captions sat in lines made for bigger text. The line height is now 1.45 of
+whatever the size is.
+
+**Home is the tools, then the chats, then a box to type in.** The old home was a list of
+chats with two rows of chips; what the app could do was behind labels. Six tiles say it at
+once. **Ask anything** starts a chat without choosing anything first, and a new chat offers
+four ways to begin and four things the app answers itself, because an empty box is the
+hardest screen in any chat app.
+
+**No colours were added.** Every colour is one of the suite's Modern tokens; the brand mark
+is the phosphor green on the panel colours.
+
+## Two editions (0.22.0)
+
+**One source, two builds** (`direct` and `play`, Gradle product flavours), and a second
+repository that is generated from the first. Two hand-kept copies of an app drift apart
+within weeks. `scripts/make-play-repo.sh` writes
+[phosphor-u-play](https://github.com/The-Cate-Tech/phosphor-u-play) from this repository:
+the same files, with the Play Edition's README and build workflow in front and a `SOURCE`
+file naming the commit. Everything that differs in the app is in two small files,
+`app/src/direct/.../Edition.kt` and `app/src/play/.../Edition.kt`.
+
+**Its own app ID,** `org.catetech.phosphor.u.play`. Play re-signs apps with a key it holds
+(Play App Signing), so an app from Play and an APK from GitHub with one ID could never
+update each other, and Android would refuse to install one over the other. With two IDs
+both can be on one phone and each updates from where it came. The ID is permanent after
+the first upload, so it is Dennis's to confirm before then.
+
+**The Play Edition still has no Google library in it.** The voice is 427 MB and Play allows
+a base module of 200 MB, so it goes in an asset pack; an *install-time* pack arrives with
+the app and is read through Android's ordinary asset API, so no Play library is needed
+and the voice still works offline at the first start. (An on-demand pack would have needed
+Play's library and a download screen.) Measured with bundletool 1.18.1: base 41 MB, voice
+pack 345 MB.
+
+**A standard starter model, a line on every prompt, and Report.** Play's AI-Generated
+Content policy asks apps to prevent restricted content and to let users flag offensive
+answers in the app. The GitHub edition's starter has its refusals removed, which is the
+opposite of preventing. So the Play Edition offers only standard releases (a test fails
+the build otherwise), adds one sentence to every prompt, and has Report under every answer.
+Report keeps the flagged answer on the phone and sends nothing: there is no server to send
+to, and "nothing leaves the phone by itself" is the app's whole promise. The person can
+email it to the developer. Whether Google accepts report-by-email is for its review to say;
+docs/play/ai-content-policy.md gives the reasoning, and doesn't claim an approval nobody
+has given. The GitHub edition gets none of the three.
+
+**Targets Android 16 (API 36), compiled against 35.** Play takes nothing older than a
+target of 36 from a new app since 31 August 2026. The app uses nothing that is new in
+36, and the screenshot tests' drawing library (Paparazzi 1.3.5) stops at 35: compiling
+against 36 broke all of them, and Paparazzi 2 needs a newer Android Gradle Plugin than the
+build uses. `targetSdk` is what Play and Android read; `compileSdk` is only which headers
+the code is built against.
 
 ## Its own repository (0.18.6)
 

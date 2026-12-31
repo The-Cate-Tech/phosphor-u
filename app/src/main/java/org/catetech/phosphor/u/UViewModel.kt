@@ -23,7 +23,13 @@ import org.catetech.phosphor.u.data.CatalogEntry
 import org.catetech.phosphor.u.data.Character
 import org.catetech.phosphor.u.data.Characters
 import org.catetech.phosphor.u.data.Chat
+import org.catetech.phosphor.u.data.Connection
 import org.catetech.phosphor.u.data.Docs
+import org.catetech.phosphor.u.data.Fact
+import org.catetech.phosphor.u.data.Instant
+import org.catetech.phosphor.u.data.Memory
+import org.catetech.phosphor.u.data.Report
+import org.catetech.phosphor.u.data.Vault
 import org.catetech.phosphor.u.data.Downloader
 import org.catetech.phosphor.u.data.Handoff
 import org.catetech.phosphor.u.data.ModelFile
@@ -78,6 +84,13 @@ data class UState(
     val notice: String? = null,
     val error: String? = null,
     val lastCrash: String? = null,         // what went wrong the last time the app stopped
+    val ready: Boolean = true,             // the settings have been read: until then nothing of yours is shown
+    val locked: Boolean = false,           // waiting for your fingerprint, face or screen lock
+    val facts: List<Fact> = emptyList(),   // About you
+    val connections: List<Connection> = emptyList(),
+    val reports: List<Report> = emptyList(),
+    val askPass: Boolean = false,          // a locked backup is waiting for its passphrase
+    val autoTalk: Boolean = false,         // the chat just opened should start Talk
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -91,7 +104,7 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
     // (src/test/.../Screenshots.kt). The store is opened only when something reads or
     // writes it, which a preview never does, so nothing on the phone is touched.
     internal val store by lazy { Store(app.filesDir) }
-    private val _s = MutableStateFlow(preview ?: UState())
+    private val _s = MutableStateFlow(preview ?: UState(ready = false))
     val state: StateFlow<UState> = _s
     // every engine call runs on this one thread: llama.cpp and LiteRT-LM are not
     // thread-safe, and the phone has one model in memory at a time
@@ -117,7 +130,10 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
         speaker.onTrouble = { fail("The voice couldn't start ($it). Answers still show as text.") }
         viewModelScope.launch {
             val s = withContext(files) { store.tidy(); store.dropLooseDocs(); store.settings() }
-            _s.update { it.copy(settings = s, lastCrash = CrashLog.take(app)) }
+            _s.update { it.copy(settings = s, lastCrash = CrashLog.take(app), ready = true, locked = s.lock) }
+            Downloader.offline = { _s.value.settings.offline }
+            Downloader.onConnection = { c -> saving({ store.addConnection(c) }) { refreshNow() } }
+            watchHeat(app)
             speaker.speed = s.speed  // the reading speed you set, from the first answer on
             refreshNow()
             tools.refresh()
@@ -140,12 +156,14 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
 
     private suspend fun refreshNow() {
         class All(val chats: List<Chat>, val personas: List<Persona>, val characters: List<Character>,
-                  val models: List<ModelFile>, val partials: Map<String, Long>)
+                  val models: List<ModelFile>, val partials: Map<String, Long>, val facts: List<Fact>,
+                  val connections: List<Connection>, val reports: List<Report>)
         val a = withContext(files) {
-            All(store.chats(), store.personas(), store.characters(), store.models(), store.partials())
+            All(store.chats(), store.personas(), store.characters(), store.models(), store.partials(), store.facts(),
+                store.connections(), store.reports())
         }
         _s.update { it.copy(chats = a.chats, personas = a.personas, characters = a.characters, models = a.models,
-                            partials = a.partials) }
+                            partials = a.partials, facts = a.facts, connections = a.connections, reports = a.reports) }
     }
 
     /** Save something, then show it. A full phone says so; it never ends the app. */
@@ -331,6 +349,34 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
         save { store.delete(c); if (c.doc.isNotEmpty()) store.docs.delete(c.doc) }
     }
 
+    /** Kept at the top of your chats, or let go again. */
+    fun pin(c: Chat, on: Boolean) {
+        _s.update { s -> s.copy(chat = if (s.chat?.id == c.id) s.chat.copy(pinned = on) else s.chat,
+                                chats = s.chats.map { if (it.id == c.id) it.copy(pinned = on) else it }) }
+        save { store.chat(c.id)?.let { store.save(it.copy(pinned = on)) } }
+    }
+
+    /** A question from the home screen: a new chat that begins with it. If it can't be asked
+     *  yet (no model), it waits in the chat's box. */
+    fun ask(text: String) {
+        val q = text.trim().ifEmpty { return }
+        newChat("assistant")
+        val c = _s.value.chat ?: return
+        if (!send(q)) draft(c.id, q)
+    }
+
+    /** A new chat that starts listening at once (the Talk tile, the app's shortcut). */
+    fun talkNow() { newChat("assistant"); _s.update { it.copy(autoTalk = true) } }
+    fun autoTalkTaken() = _s.update { it.copy(autoTalk = false) }
+
+    /** A question and its answer from the assistant window, carried on as a chat. */
+    fun adopt(asked: String, answer: String, byApp: Boolean) {
+        if (_s.value.talking) endTalk()
+        val c = Chat(id = store.newId(), title = titleFrom(asked), messages = listOf(Msg("user", asked), Msg("assistant", answer, by = if (byApp) "app" else "")))
+        _s.update { it.copy(chat = c, screen = "chat") }
+        save { store.save(c) }
+    }
+
     fun renameChat(c: Chat, title: String) {
         val name = title.trim().replace('\n', ' ').take(120).ifBlank { return }
         _s.update { if (it.chat?.id == c.id) it.copy(chat = it.chat.copy(title = name)) else it }
@@ -421,17 +467,39 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
         writeTo(uri, "Saved.") { it.write(text.toByteArray()); null }
     }
 
-    fun backUp(uri: Uri) = writeTo(uri, "Backed up.") { out -> "Backed up ${Backup.write(store, out)} chats." }
+    /** pass: a passphrase locks the backup (Vault.kt); without one it's a plain zip. */
+    fun backUp(uri: Uri, pass: String = "") = writeTo(uri, "Backed up.") { out ->
+        if (pass.isEmpty()) "Backed up ${Backup.write(store, out)} chats. The file isn't locked: keep it somewhere you trust."
+        else {
+            val zip = java.io.ByteArrayOutputStream()
+            val n = Backup.write(store, zip)
+            out.write(Vault.lock(zip.toByteArray(), pass.toCharArray()))
+            "Backed up $n chats, locked with your passphrase. Nobody can open it without that: not even you."
+        }
+    }
 
-    fun restore(uri: Uri) {
+    private var pendingRestore: Uri? = null
+    fun cancelRestore() { pendingRestore = null; _s.update { it.copy(askPass = false) } }
+    fun restoreWith(pass: String) { pendingRestore?.let { restore(it, pass) } }
+
+    fun restore(uri: Uri, pass: String? = null) {
         val cr = getApplication<Application>().contentResolver
         filing.launch {
             try {
-                val r = (cr.openInputStream(uri) ?: throw java.io.IOException("Android wouldn't open it")).use { Backup.read(store, it) }
+                val bytes = (cr.openInputStream(uri) ?: throw java.io.IOException("Android wouldn't open it")).use { readUpTo(it, 200 shl 20, "it's bigger than a backup can be") }
+                val zip = when {
+                    !Vault.isLocked(bytes) -> bytes
+                    pass == null -> { pendingRestore = uri; _s.update { it.copy(askPass = true) }; return@launch }
+                    else -> Vault.unlock(bytes, pass.toCharArray())
+                }
+                pendingRestore = null
+                _s.update { it.copy(askPass = false) }
+                val r = Backup.read(store, zip.inputStream())
                 _s.update { it.copy(notice = "Restored ${r.chats} chats, ${r.personas} personalities and ${r.characters} " +
-                    "characters" + (if (r.others > 0) ", and ${r.others} brain dumps, pictures and actions" else "") + ". What was already here is still here.") }
+                    "characters" + (if (r.others > 0) ", and ${r.others} brain dumps, pictures, actions and things about you" else "") + ". What was already here is still here.") }
                 tools.refresh()
-            } catch (t: Throwable) { fail("Couldn't restore that: ${t.message}") }
+            } catch (w: Vault.WrongPassphrase) { fail(w.message ?: "That passphrase doesn't open it.")  // the question stays up: try again
+            } catch (t: Throwable) { pendingRestore = null; _s.update { it.copy(askPass = false) }; fail("Couldn't restore that: ${t.message}") }
             refreshNow()
         }
     }
@@ -536,7 +604,7 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
                 if (onceStop) GenResult("stopped") else if (e == null) GenResult("error", error = "No model is loaded.")
                 else try {
                     val pending = StringBuilder(); var shown = 0L
-                    val r = e.generate("once-$n", system, listOf(Msg("user", text)), opts) { kind, piece ->
+                    val r = e.generate("once-$n", guarded(system), listOf(Msg("user", text)), opts) { kind, piece ->
                         if (onceStop) e.stop()
                         if (kind != "thought") {
                             pending.append(piece)
@@ -553,13 +621,116 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
 
     internal fun stopOnce(what: String) { if (_s.value.working == what) { onceStop = true; engine?.stop() } }
 
+    // ------------------------------------------------------------ worked out by the app
+    /** Does what an instant answer asked for. A reason, when it couldn't. */
+    internal fun perform(act: Instant.Do?): String? {
+        val app = getApplication<Application>()
+        fun start(i: android.content.Intent, what: String): String? = try {
+            app.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); null
+        } catch (_: Exception) { "No clock app on this phone took the $what. You can set it in your clock app." }
+        return when (act) {
+            is Instant.Do.Timer -> start(android.content.Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, act.seconds).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true), "timer")
+            is Instant.Do.Alarm -> start(android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                .putExtra(android.provider.AlarmClock.EXTRA_HOUR, act.hour).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, act.minute)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true), "alarm")
+            is Instant.Do.Remember -> if (remember(act.what)) null else "About you is full (${Memory.MOST} things). Remove something there first: Settings, About you."
+            null -> null
+        }
+    }
+
+    /** What the app can answer itself, if this is such a question and you haven't switched it off. */
+    internal fun instant(q: String): Instant.Reply? {
+        if (!_s.value.settings.instant) return null
+        val r = Instant.answer(q) ?: return null
+        return if (r.act is Instant.Do.Remember && !_s.value.settings.remember) null else r
+    }
+
+    // ------------------------------------------------------------ About you
+    private fun setFacts(f: List<Fact>) { _s.update { it.copy(facts = f) }; saving({ store.saveFacts(f) }) }
+    /** false when the list is full. */
+    fun remember(text: String): Boolean {
+        val l = Memory.add(_s.value.facts, text, store.newId()) ?: return false
+        if (l !== _s.value.facts) setFacts(l)
+        return true
+    }
+    fun rememberFrom(text: String) { if (remember(text)) tell("Kept under About you.") else fail("About you is full. Remove something there first.") }
+    fun saveFact(f: Fact) { val t = Memory.clean(f.text); if (t.isEmpty()) forget(f.id) else setFacts(_s.value.facts.map { if (it.id == f.id) it.copy(text = t) else it }) }
+    fun forget(id: String) = setFacts(_s.value.facts.filterNot { it.id == id })
+    fun forgetAll() = setFacts(emptyList())
+
+    /** A personality's instructions as the model gets them: the date, what you've told it, and
+     *  this edition's own line (Edition.kt). No instructions stays no instructions. */
+    internal fun framed(prompt: String): String =
+        if (prompt.isBlank()) prompt else guarded(Memory.frame(prompt, if (_s.value.settings.remember) _s.value.facts else emptyList()))
+    private fun guarded(system: String) = if (Edition.GUARD.isEmpty() || system.isBlank()) system else system + "\n\n" + Edition.GUARD
+
+    // ------------------------------------------------------------ the lock
+    private var leftAt = 0L
+    internal var lockAfter = LOCK_AFTER_MS  // the tests don't wait a minute
+    fun unlocked() = _s.update { it.copy(locked = false) }
+    /** The phone has no screen lock (any more), so there's nothing to ask for: the lock goes off, and says so. */
+    fun lockImpossible() {
+        saveSettings(_s.value.settings.copy(lock = false))
+        _s.update { it.copy(locked = false, notice = "The phone has no screen lock, so Phosphor U's lock is off. Set a screen lock in Android's settings to use it.") }
+    }
+    fun setLock(on: Boolean) {
+        if (on && getApplication<Application>().getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure != true) {
+            fail("Set a screen lock on the phone first (a PIN, pattern, password, fingerprint or face). Phosphor U's lock uses the phone's own.")
+            return
+        }
+        saveSettings(_s.value.settings.copy(lock = on))
+    }
+
+    // ------------------------------------------------------------ flagged answers (Play Edition)
+    fun report(index: Int, why: String) {
+        val c = _s.value.chat ?: return
+        val m = c.messages.getOrNull(index)?.takeIf { it.role == "assistant" } ?: return
+        val r = Report(store.newId(), System.currentTimeMillis(), why, _s.value.loaded?.name.orEmpty(), m.content.take(4000),
+                       c.messages.take(index).lastOrNull { it.role == "user" }?.content.orEmpty().take(1000))
+        updateChat { it.copy(messages = it.messages.mapIndexed { i, x -> if (i == index) x.copy(reported = why) else x }) }
+        _s.update { it.copy(reports = it.reports + r, notice = "Reported. It's hidden here and kept under Settings, Reports.") }
+        saving({ store.saveReports(store.reports() + r) })
+    }
+    fun unreport(index: Int) = updateChat { it.copy(messages = it.messages.mapIndexed { i, x -> if (i == index) x.copy(reported = "") else x }) }
+    fun deleteReport(id: String) { _s.update { it.copy(reports = it.reports.filterNot { r -> r.id == id }) }; saving({ store.saveReports(store.reports().filterNot { it.id == id }) }) }
+
+    // ------------------------------------------------------------ a hot phone
+    private var warned = false
+    private fun watchHeat(app: Application) {
+        runCatching { app.getSystemService(android.os.PowerManager::class.java)?.addThermalStatusListener(app.mainExecutor) { heat(it) } }
+    }
+    /** Android says how hot the phone is. Very hot: the answer stops, which is kinder to the
+     *  phone than letting Android slow everything to a crawl. */
+    internal fun heat(status: Int) {
+        when {
+            status >= android.os.PowerManager.THERMAL_STATUS_CRITICAL -> if (_s.value.live != null || _s.value.working != null) {
+                stop(); onceStop = true
+                tell("The phone is too hot, so the answer was stopped. Give it a few minutes to cool.")
+            }
+            status >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> if (!warned) { warned = true; tell("The phone is getting hot. Answers may slow down; a short break helps.") }
+            else -> warned = false
+        }
+    }
+
     /** true when it's on its way; false leaves what you wrote where it was. */
     fun send(text: String): Boolean {
         val q = text.trim()
         val c = _s.value.chat ?: return false
         if (q.isEmpty() || _s.value.live != null) return false
-        notReady()?.let { fail(it); return false }
         val ch = character(c.character)
+        // a sum, a date, a timer: the app's own code answers, at once and with no model
+        if (ch == null && c.doc.isEmpty()) instant(q)?.let { r ->
+            val said = perform(r.act) ?: r.text
+            val done = c.copy(messages = c.messages + Msg("user", q) + Msg("assistant", said, by = "app"), updated = System.currentTimeMillis(),
+                              title = if (c.messages.any { it.role == "user" } || c.title != "New chat") c.title else titleFrom(q))
+            speaker.hush()
+            _s.update { it.copy(chat = done) }
+            save { store.save(done) }
+            if (aloud()) speaker.say(said, persona(c.persona).voice)
+            return true
+        }
+        notReady()?.let { fail(it); return false }
         answer(c.copy(messages = c.messages + Msg("user", q),
                       title = when {
                           c.messages.any { it.role == "user" } || c.title !in setOf("New chat", ch?.name) -> c.title
@@ -603,7 +774,7 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
         val ch = character(question.character)
         // character mode: the character's instructions and dials; otherwise the personality's
         val asksFile = ch == null && question.doc.isNotEmpty()
-        val system = if (ch != null) Characters.prompt(ch, question.memory, aloud()) else if (asksFile) Docs.SYSTEM else p.prompt
+        val system = if (ch != null) guarded(Characters.prompt(ch, question.memory, aloud())) else if (asksFile) guarded(Docs.SYSTEM) else framed(p.prompt)
         val voice = ch?.voice ?: p.voice
         val opts = GenOptions(ch?.temperature ?: if (asksFile) 0.2f else p.temperature, p.topP, 40, ch?.maxTokens ?: p.maxTokens,
                               question.thinking.ifBlank { if (ch != null) "off" else p.thinking })
@@ -844,6 +1015,7 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
     /** The app went to the background: the microphone is never kept open behind your back. */
     fun backgrounded() {
         onScreen = false
+        leftAt = System.currentTimeMillis()
         // a brain dump is kept as you speak, so this ends the listening and loses nothing
         if (tools.state.value.dump != null) viewModelScope.launch {
             kotlinx.coroutines.delay(1_000)
@@ -858,7 +1030,12 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
         }
     }
 
-    fun foregrounded() { onScreen = true }
+    fun foregrounded() {
+        onScreen = true
+        // away for more than a minute with the lock on: ask again
+        if (_s.value.settings.lock && leftAt != 0L && System.currentTimeMillis() - leftAt > lockAfter) _s.update { it.copy(locked = true) }
+        leftAt = 0L  // turning or unfolding the phone starts the window again without having left: that mustn't count as time away
+    }
     @Volatile private var onScreen = true
 
     override fun onCleared() {
@@ -877,6 +1054,7 @@ class UViewModel(app: Application, preview: UState?, toolsPreview: ToolState? = 
 
     companion object {
         const val GO_ON = "Go on from where you stopped."
+        const val LOCK_AFTER_MS = 60_000L
         const val MAX_CARD = 32 shl 20  // a card PNG is an image; 32 MB is far past any real one
 
         const val MAX_SHARED = 100_000  // characters from another app: more than any phone model holds

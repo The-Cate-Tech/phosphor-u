@@ -27,17 +27,23 @@ import org.catetech.phosphor.u.data.Settings
 import org.catetech.phosphor.u.ui.App
 import org.catetech.phosphor.u.ui.PhosphorTheme
 import org.junit.Rule
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 
 /** The README's screenshots: the real screens, drawn on a computer with sample data
- *  (no phone, no model, nobody's chats). ./gradlew recordPaparazziDebug writes them to
+ *  (no phone, no model, nobody's chats). ./gradlew recordPaparazziDirectDebug writes them to
  *  src/test/snapshots/images/; scripts/screenshots.sh copies them to docs/screenshots/. */
 class Screenshots {
     @get:Rule
-    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6_PRO.copy(softButtons = false),
+    val paparazzi = if (System.getProperty("phosphor.store") == null) Paparazzi(deviceConfig = DeviceConfig.PIXEL_6_PRO.copy(softButtons = false),
                               theme = "android:Theme.Material.NoActionBar", showSystemUi = false)
+        // for Google Play's listing (scripts/play-graphics.sh): 9:16, which is what Play asks of a phone screenshot, at the device's own size
+        else Paparazzi(deviceConfig = DeviceConfig.PIXEL_2.copy(softButtons = false), theme = "android:Theme.Material.NoActionBar", showSystemUi = false,
+                       useDeviceResolution = true)
 
-    private val gemma = ModelFile("gemma-e2b", "gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf",
+    private val gemma = ModelFile("gemma-e2b", if (Edition.PLAY) "gemma-4-E2B-it-Q4_K_M.gguf" else "gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf",
                                   "/sample/models/gemma.gguf", "gguf", 3_400_000_000)
     private val qwen = ModelFile("qwen3-4b", "Qwen3-4B-Q4_K_M.gguf", "/sample/models/qwen.gguf", "gguf", 2_500_000_000)
     private val litert = ModelFile("gemma-3n", "gemma-3n-E2B-it-int4.litertlm", "/sample/models/g3n.litertlm",
@@ -102,15 +108,43 @@ class Screenshots {
 
     @Test fun firstStart() = shot("1-first-start", UState(personas = Personas.builtIn))
 
+    private val day = 86_400_000L
+    private val now = System.currentTimeMillis()
     @Test fun chats() = shot("2-chats", base.copy(chats = listOf(
-        Chat("a1", "Offline on the train", "assistant", messages = listOf(
+        Chat("a0", "Packing list for the lake", "assistant", pinned = true, updated = now - 5 * day, messages = listOf(
+            Msg("user", "…"), Msg("assistant", "Tent, stove, the blue cooler, and the dog's lead."))),
+        Chat("a1", "Offline on the train", "assistant", updated = now - 60_000, messages = listOf(
             Msg("user", "…"), Msg("assistant", "Everything you type here stays on the phone."))),
-        Chat("a2", "What does chmod 640 do?", "coach", messages = listOf(
+        Chat("a2", "What does chmod 640 do?", "coach", updated = now - 3_600_000, messages = listOf(
             Msg("user", "…"), Msg("assistant", "It sets the file's permissions in three digits."))),
-        Chat("a3", "The lighthouse keeper", "storyteller", messages = listOf(
+        Chat("a3", "The lighthouse keeper", "storyteller", updated = now - day, messages = listOf(
             Msg("user", "…"), Msg("assistant", "The lamp had not turned in forty years."))),
-        Chat("a4", "Tighten my cover letter", "writer", messages = listOf(
+        Chat("a4", "Tighten my cover letter", "writer", updated = now - 4 * day, messages = listOf(
             Msg("user", "…"), Msg("assistant", "Here it is, a third shorter."))))))
+
+    // -- 0.22.0
+    @Test fun starters() = shot("16-new-chat", base.copy(screen = "chat", chat = Chat("n1")))
+    @Test fun instant() = shot("17-instant", base.copy(screen = "chat", chat = Chat("i1", "18% tip on 64.50", messages = listOf(
+        Msg("user", "18% tip on 64.50"), Msg("assistant", org.catetech.phosphor.u.data.Instant.answer("18% tip on 64.50")!!.text, by = "app"),
+        Msg("user", "how many days until Easter"), Msg("assistant", org.catetech.phosphor.u.data.Instant.answer("how many days until Easter")!!.text, by = "app"),
+        Msg("user", "5 miles in km"), Msg("assistant", org.catetech.phosphor.u.data.Instant.answer("5 miles in km")!!.text, by = "app"),
+        Msg("user", "set a timer for 10 minutes"), Msg("assistant", org.catetech.phosphor.u.data.Instant.answer("set a timer for 10 minutes")!!.text, by = "app")))))
+    @Test fun assistant() = paparazzi.snapshot("18-assistant") { Host { org.catetech.phosphor.u.ui.AssistWindow(UViewModel(Application(), base.copy(started = true),
+        ToolState(assist = Assist("what's a good name for a grey cat?", "Ash suits a grey cat, and it's short enough to call across a garden. Smoke and Pewter are good too."))), {}, {}, {}, {}) } }
+    @Test fun listening() = paparazzi.snapshot("x-assistant-listening") { Host { org.catetech.phosphor.u.ui.AssistWindow(UViewModel(Application(), base.copy(started = true),
+        ToolState(assist = Assist(listening = true, hearing = true))), {}, {}, {}, {}) } }
+    @Test fun aboutYou() = shot("19-about-you", base.copy(screen = "about", facts = listOf("My name is Dana", "I'm vegetarian", "Keep answers short unless I ask for more",
+        "I work nights, so my morning is your evening", "My sister's birthday is March 3rd").mapIndexed { i, f -> org.catetech.phosphor.u.data.Fact("f$i", f) }))
+    @Test fun privacy() = shot("20-privacy", base.copy(screen = "privacy", settings = Settings(model = gemma.id, lock = true), connections = listOf(
+        org.catetech.phosphor.u.data.Connection(now - 9 * day, "huggingface.co, cas-bridge.xethub.hf.co", gemma.name, 3_400_000_000, true),
+        org.catetech.phosphor.u.data.Connection(now - 2 * day, "huggingface.co", "mini-pixel-art.onnx", 5_800_000, true))))
+    @Test fun guide() = shot("21-guide", base.copy(screen = "guide"))
+    @Test fun locked() = shot("x-locked", base.copy(locked = true, chats = listOf(Chat("a1", "A private chat", messages = listOf(Msg("user", "secret"))))))
+    @Test fun passphrase() = paparazzi.snapshot("x-passphrase") { Host { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(org.catetech.phosphor.u.ui.Modern.face).padding(24.dp)) {
+        org.catetech.phosphor.u.ui.PassFields("With a passphrase the file is encrypted, so it's safe on a memory card, a computer or a cloud drive.", true,
+            "correct horse", "correct hors", {}, {}, "Save it without a lock instead") } } }
+    @Test fun reports() = shot("x-reports", base.copy(screen = "reports", reports = listOf(org.catetech.phosphor.u.data.Report("r1", now, "Wrong or misleading", gemma.name,
+        "The Great Wall of China is visible from the Moon with the naked eye.", "Can you see the Great Wall from space?"))))
 
     @Test fun aChat() = shot("3-chat", base.copy(screen = "chat", chat = Chat("c1",
         "What does chmod 640 do?", "coach", thinking = "medium", messages = listOf(

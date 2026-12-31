@@ -27,6 +27,7 @@ object Backup {
             put("phosphor-u.json", """{"format":1}""")
             put("personas.json", json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Persona.serializer()), store.personas().filterNot { it.builtIn }))
             put("characters.json", json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Character.serializer()), store.characters().filterNot { it.builtIn }))
+            put("memory.json", json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Fact.serializer()), store.facts()))
             put("actions.json", json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Action.serializer()), store.actions().filterNot { it.builtIn }))
             store.notes.all().forEach { put("notes/${it.id}.json", json.encodeToString(Note.serializer(), it)) }
             store.arts.all().forEach { put("arts/${it.id}.json", json.encodeToString(Art.serializer(), it)) }
@@ -45,6 +46,7 @@ object Backup {
         var personas = emptyList<Persona>()
         var characters = emptyList<Character>()
         var actions = emptyList<Action>()
+        var facts = emptyList<Fact>()
         val notes = ArrayList<Note>()
         val arts = ArrayList<Art>()
         val docs = ArrayList<Doc>()
@@ -55,7 +57,7 @@ object Backup {
                 val e = zip.nextEntry ?: break
                 if (++n > MAX_ENTRIES) throw IOException("there's too much in it")
                 if (e.isDirectory) continue
-                val known = e.name == "phosphor-u.json" || e.name == "personas.json" || e.name == "characters.json" || e.name == "actions.json" ||
+                val known = e.name == "phosphor-u.json" || e.name == "personas.json" || e.name == "characters.json" || e.name == "actions.json" || e.name == "memory.json" ||
                     (e.name.endsWith(".json") && listOf("chats/", "notes/", "arts/", "docs/").any { e.name.startsWith(it) })
                 if (!known) continue
                 val text = readEntry(zip)
@@ -65,6 +67,7 @@ object Backup {
                         e.name == "personas.json" -> personas = json.decodeFromString(text)
                         e.name == "characters.json" -> characters = json.decodeFromString(text)
                         e.name == "actions.json" -> actions = json.decodeFromString(text)
+                        e.name == "memory.json" -> facts = json.decodeFromString(text)
                         e.name.startsWith("notes/") -> notes += json.decodeFromString<Note>(text)
                         e.name.startsWith("arts/") -> arts += json.decodeFromString<Art>(text)
                         e.name.startsWith("docs/") -> docs += json.decodeFromString<Doc>(text)
@@ -79,6 +82,11 @@ object Backup {
         docs.filter { it.id.isNotBlank() && store.docs.get(it.id) == null }.forEach { store.docs.save(it) }
         notes.filter { n -> n.id.isNotBlank() && (store.notes.get(n.id)?.updated ?: 0) < n.updated }.forEach { store.notes.save(it); others++ }
         arts.filter { a -> a.id.isNotBlank() && (store.arts.get(a.id)?.updated ?: 0) < a.updated }.forEach { store.arts.save(it); others++ }
+        if (facts.isNotEmpty()) {  // what the backup knew about you, added to what's here: nothing twice
+            var mine = store.facts()
+            for (f in facts) mine = Memory.add(mine, f.text, f.id.ifBlank { store.newId() }) ?: break
+            if (mine.size != store.facts().size) { others += mine.size - store.facts().size; store.saveFacts(mine) }
+        }
         val builtInA = Actions.builtIn.map { it.id }.toSet()
         actions.filter { it.id.isNotBlank() && it.id !in builtInA }.forEach { store.saveAction(it); others++ }
         var kept = 0

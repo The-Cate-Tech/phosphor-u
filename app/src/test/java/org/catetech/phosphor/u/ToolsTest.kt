@@ -204,7 +204,7 @@ class ToolsTest {
         val c = vm.state.value.chat!!
         assertEquals(listOf("Can I keep a cat?", "One dog, for 300 dollars [2]."), c.messages.map { it.content })
         assertTrue(c.messages[1].sources.any { it.where == "page 33" && "one dog" in it.text }); assertTrue("of the file's" in c.messages[1].read)
-        assertEquals(2, fake.calls.size); assertTrue("one dog" in fake.calls[1].second.last().content); assertEquals(Docs.SYSTEM, fake.calls[1].first)
+        assertEquals(2, fake.calls.size); assertTrue("one dog" in fake.calls[1].second.last().content); assertEquals(Docs.SYSTEM + (if (Edition.GUARD.isEmpty()) "" else "\n\n" + Edition.GUARD), fake.calls[1].first)
         vm.send("And how much?"); until("answered") { vm.state.value.live == null }
         assertEquals("Can I keep a cat?", fake.calls.last().second.first().content)  // the first turn's pages aren't sent again
         assertEquals(fake.ids.size, fake.ids.toSet().size)

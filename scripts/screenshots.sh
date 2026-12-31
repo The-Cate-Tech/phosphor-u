@@ -6,7 +6,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-./gradlew --no-daemon -q recordPaparazziDebug
+rm -f app/src/test/snapshots/images/*.png
+./gradlew --no-daemon -q recordPaparazziDirectDebug
 mkdir -p docs/screenshots
 for f in app/src/test/snapshots/images/*.png; do
     name=${f##*_}                     # org.catetech..._Screenshots_chats_2-chats.png -> 2-chats.png

@@ -23,6 +23,8 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val cut: String = "",  // the answer ran out of room: "length" (its longest) or "context"
     val sources: List<Source> = emptyList(),  // the passages of the file this answer was given
     val read: String = "",                    // how much of the file that was, in words
+    val by: String = "",                      // "app": worked out by the app's own code (Instant.kt), not the model
+    val reported: String = "",                // Play Edition: why you flagged this answer
 )
 
 @Serializable data class Chat(
@@ -33,6 +35,7 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val memory: String = "",     // character mode: the story so far, as you want it kept
     val doc: String = "",        // the file you're asking about: Doc.id
     val docName: String = "",
+    val pinned: Boolean = false, // kept at the top of your chats
 )
 
 /** A model file on this phone. kind: "gguf" (llama.cpp) or "litertlm" (LiteRT-LM). */
@@ -48,6 +51,11 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint =
     val speak: Boolean = false,         // read answers out loud (Kokoro)
     val speed: Float = 1.0f,
     val pause: Float = 0.7f,            // Talk: seconds of quiet that end your turn
+    val instant: Boolean = true,        // sums, units, dates, timers: by the app's code, not the model
+    val remember: Boolean = true,       // give the model what's under About you
+    val lock: Boolean = false,          // ask for your fingerprint, face or screen lock to open the app
+    val offline: Boolean = false,       // offline lock: refuse every connection, downloads included
+    val language: String = "Spanish",   // Translate: the last language you picked
 )
 
 val LEVELS = listOf("off", "low", "medium", "high")

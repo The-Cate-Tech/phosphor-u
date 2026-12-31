@@ -83,17 +83,24 @@ import org.catetech.phosphor.u.UViewModel
 import org.catetech.phosphor.u.data.Catalog
 import org.catetech.phosphor.u.data.Character
 import org.catetech.phosphor.u.data.Chat
+import org.catetech.phosphor.u.Edition
 import org.catetech.phosphor.u.data.Handoff
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
 import org.catetech.phosphor.u.data.LEVELS
 import org.catetech.phosphor.u.data.Msg
 import org.catetech.phosphor.u.data.Persona
 import org.catetech.phosphor.u.voice.VOICES
 
 @Composable
-fun App(vm: UViewModel) {
+fun App(vm: UViewModel, unlock: () -> Unit = {}) {
     val s by vm.state.collectAsState()
     Box(Modifier.fillMaxSize().background(Modern.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        BackHandler(enabled = s.screen != "chats") { vm.go("chats") }
+        if (!s.ready) return@Box  // until the settings are read, nothing of yours is drawn: the lock may be on
+        if (s.locked) { LockScreen(unlock); return@Box }
+        BackHandler(enabled = s.screen != "chats") { vm.go(if (s.screen in SUB) "settings" else "chats") }
         Column(Modifier.fillMaxSize()) { Box(Modifier.weight(1f)) { when (s.screen) {
             "chat" -> ChatScreen(vm, s)
             "models" -> ModelsScreen(vm, s)
@@ -103,7 +110,11 @@ fun App(vm: UViewModel) {
             "actions" -> ActionsScreen(vm)
             "dump" -> DumpScreen(vm, s)
             "pixel" -> PixelScreen(vm, s)
-            else -> ChatsScreen(vm, s)
+            "about" -> AboutYouScreen(vm, s)
+            "privacy" -> PrivacyScreen(vm, s)
+            "guide" -> GuideScreen(vm)
+            "reports" -> ReportsScreen(vm, s)
+            else -> HomeScreen(vm, s)
         } }
         if (s.screen != "chat") Credit() }  // a chat keeps the whole screen for the chat
         s.notice?.let { msg ->
@@ -133,15 +144,20 @@ fun App(vm: UViewModel) {
                 confirmButton = { TextButton(onClick = vm::dismissError) { Text("OK") } },
                 text = { Text(msg, color = Modern.text) })
         }
+        if (s.askPass && s.error == null) PassDialog("This backup is locked", "Type the passphrase it was locked with.", again = false, action = "Unlock",
+                                                     onDone = vm::restoreWith, onClose = vm::cancelRestore)
     }
 }
+
+/** Screens you reach from Settings: Back goes there. */
+private val SUB = setOf("about", "privacy", "reports")
 
 // ---------------------------------------------------------------- shared pieces
 
 /** The app, its version and who made it: along the bottom edge, small and out of the way. */
 @Composable
 private fun Credit() {
-    Text("Phosphor U ${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} · By Dennis Godowsky, a.k.a. Cate-Tech",
+    Text("Phosphor U ${if (Edition.NAME.isEmpty()) "" else Edition.NAME + " "}${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} · By Dennis Godowsky, a.k.a. Cate-Tech",
          color = Modern.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
@@ -156,9 +172,9 @@ internal val KEEP = androidx.compose.ui.window.DialogProperties(dismissOnClickOu
 internal fun TopBar(title: String, sub: String? = null, back: (() -> Unit)? = null,
                    actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back != null) TextButton(onClick = back, modifier = Modifier.says("Back")) { Text("‹", fontSize = 24.sp, color = Modern.label) }
+        if (back != null) IconBtn(Glyph.Back, "Back", onClick = back)
         else Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, color = Modern.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                  maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, color = Modern.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -169,13 +185,16 @@ internal fun TopBar(title: String, sub: String? = null, back: (() -> Unit)? = nu
 }
 
 @Composable
-internal fun Chip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false,
+internal fun Chip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, icon: Glyph? = null,
                  onClick: () -> Unit) {
-    Text(label, color = if (!enabled) Modern.disabled else if (active) Modern.accent else Modern.label,
-         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-         modifier = modifier.clip(RoundedCornerShape(14.dp)).background(if (active) Modern.select else Modern.face)
-             .border(1.dp, if (active) Modern.accent else Modern.edge, RoundedCornerShape(14.dp))
-             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
+    val tint = if (!enabled) Modern.disabled else if (active) Modern.accent else Modern.label
+    Row(modifier.clip(RoundedCornerShape(14.dp)).background(if (active) Modern.select else Modern.face)
+            .border(1.dp, if (active) Modern.accent else Modern.edge, RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick).defaultMinSize(minHeight = 36.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, Modifier.padding(end = if (label.isEmpty()) 0.dp else 6.dp), tint = tint, size = if (label.isEmpty()) 18.dp else 15.dp)
+        if (label.isNotEmpty()) Text(label, color = tint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -186,105 +205,24 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
 
 private fun gb(bytes: Long) = "%.1f GB".format(bytes / 1e9)
 
-// ---------------------------------------------------------------- chats
-
-@Composable
-fun ChatsScreen(vm: UViewModel, s: UState) {
-    var deleting by remember { mutableStateOf<Chat?>(null) }
-    var renaming by remember { mutableStateOf<Chat?>(null) }
-    var find by remember { mutableStateOf("") }
-    val shown = remember(s.chats, find) {
-        val words = find.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) s.chats else s.chats.filter { c ->
-            words.all { w -> c.title.contains(w, true) || c.messages.any { it.content.contains(w, true) } }
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Phosphor U", color = Modern.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text(when {
-                    s.loading != null -> "loading ${s.loading}…"
-                    s.loaded != null -> s.described.ifBlank { s.loaded.name }
-                    else -> "no model loaded: Models below"
-                }, color = if (s.loaded != null) Modern.dim else Modern.amber, fontSize = 13.sp, maxLines = 1,
-                     overflow = TextOverflow.Ellipsis)
-            }
-            TextButton(onClick = { vm.go("settings") }, modifier = Modifier.says("Settings")) { Text("⚙", color = Modern.label, fontSize = 22.sp) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("⌬ Models") { vm.go("models") }
-            Chip("🎭 Characters") { vm.go("characters") }
-            Chip("☺ Personalities") { vm.go("personas") }
-        }
-        Spacer(Modifier.height(8.dp))
-        val ask = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) vm.receiveFile(uri) }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("🎙 Brain dump") { vm.go("dump") }
-            Chip("📄 Ask a file") { ask.launch(ASKABLE) }
-            Chip("▦ Pixel") { vm.go("pixel") }
-            Chip("✎ Actions") { vm.go("actions") }
-        }
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = Modern.edge)
-        // a few chats don't need a search box; many do
-        if (s.chats.size > 7 || find.isNotEmpty()) OutlinedTextField(find, { find = it }, singleLine = true,
-            colors = fieldColors(), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("Search your chats", color = Modern.dim) },
-            trailingIcon = if (find.isEmpty()) null else ({ TextButton(onClick = { find = "" }, modifier = Modifier.says("Clear the search")) { Text("✕", color = Modern.label) } }))
-        LazyColumn(Modifier.weight(1f)) {
-            if (find.isNotEmpty() && shown.isEmpty()) item {
-                Text("No chat has that in it.", color = Modern.dim, modifier = Modifier.padding(16.dp))
-            }
-            if (s.models.isEmpty() && s.loaded == null) item { StarterCard(vm, s) }
-            if (s.chats.isEmpty()) item {
-                Text(if (s.models.isEmpty()) "Everything here runs on this phone, offline. Start with ⌬ Models: " +
-                    "download one, or import a .gguf you already have."
-                else "No chats yet. Everything stays on this phone.", color = Modern.dim, modifier = Modifier.padding(16.dp))
-            }
-            items(shown.distinctBy { it.id }, key = { it.id }) { c ->
-                Row(Modifier.fillMaxWidth().clickable { vm.open(c) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(c.title, color = Modern.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text((vm.character(c.character)?.let { "🎭 " + it.name } ?: vm.persona(c.persona).name) + " · " +
-                             if (s.live?.chatId == c.id) "answering…"
-                             else (c.messages.lastOrNull { it.role == "assistant" }?.content?.lineSequence()?.firstOrNull() ?: ""),
-                             color = Modern.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    ChatMenu(vm, c, onRename = { renaming = c }, onDelete = { deleting = c })
-                }
-                HorizontalDivider(color = Modern.edge.copy(alpha = 0.5f))
-            }
-        }
-        Button(onClick = { vm.newChat() }, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("New chat") }
-    }
-    deleting?.let { c ->
-        AlertDialog(onDismissRequest = { deleting = null }, containerColor = Modern.face,
-            title = { Text("Delete \"${c.title}\"?") },
-            confirmButton = { TextButton(onClick = { vm.deleteChat(c); deleting = null }) { Text("Delete", color = Modern.red) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
-    }
-    renaming?.let { c -> RenameDialog(c.title, { vm.renameChat(c, it); renaming = null }) { renaming = null } }
-}
+// ---------------------------------------------------------------- chats (the home screen is Home.kt)
 
 /** What Android's file picker offers to ask about. */
 internal val ASKABLE = arrayOf("application/pdf", "text/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/json", "application/xml", "application/x-sh", "application/octet-stream")
 
-/** ⋮ on a chat: rename it, keep it as a file, share it, delete it. */
+/** The dots on a chat: pin it, rename it, keep it as a file, share it, delete it. */
 @Composable
-private fun ChatMenu(vm: UViewModel, c: Chat, onRename: () -> Unit, onDelete: () -> Unit) {
+internal fun ChatMenu(vm: UViewModel, c: Chat, onRename: () -> Unit, onDelete: () -> Unit) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val keep = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri: Uri? ->
         if (uri != null) vm.saveMarkdown(c, uri)
     }
     Box {
-        TextButton(onClick = { open = true }, modifier = Modifier.says("More for ${c.title}")) { Text("⋮", color = Modern.label, fontSize = 18.sp) }
+        IconBtn(Glyph.Dots, "More for ${c.title}") { open = true }
         DropdownMenu(open, { open = false }) {
+            if (c.messages.isNotEmpty()) DropdownMenuItem(text = { Text(if (c.pinned) "Unpin" else "Pin to the top") }, onClick = { open = false; vm.pin(c, !c.pinned) })
             DropdownMenuItem(text = { Text("Rename") }, onClick = { open = false; onRename() })
             if (c.messages.isNotEmpty()) {
                 DropdownMenuItem(text = { Text("Save as a file (.md)") }, onClick = { open = false; keep.launch(Handoff.fileName(c.title)) })
@@ -303,7 +241,7 @@ private fun ChatMenu(vm: UViewModel, c: Chat, onRename: () -> Unit, onDelete: ()
 }
 
 @Composable
-private fun RenameDialog(title: String, onSave: (String) -> Unit, onClose: () -> Unit) {
+internal fun RenameDialog(title: String, onSave: (String) -> Unit, onClose: () -> Unit) {
     var name by remember { mutableStateOf(title) }
     AlertDialog(onDismissRequest = onClose, properties = KEEP, containerColor = Modern.face, title = { Text("Rename") },
         text = { OutlinedTextField(name, { name = it }, singleLine = true, colors = fieldColors(), modifier = Modifier.fillMaxWidth()) },
@@ -313,7 +251,7 @@ private fun RenameDialog(title: String, onSave: (String) -> Unit, onClose: () ->
 
 /** The first start: one model to begin with, a tap away (too big to ship inside the APK). */
 @Composable
-private fun StarterCard(vm: UViewModel, s: UState) {
+internal fun StarterCard(vm: UViewModel, s: UState) {
     val e = Catalog.starter
     val progress = s.downloads[e.file]
     Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(16.dp)).background(Modern.face)
@@ -367,6 +305,9 @@ fun ChatScreen(vm: UViewModel, s: UState) {
     }
     fun hasMic() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
+    LaunchedEffect(s.autoTalk) {  // opened by the Talk tile or the app's shortcut: it starts listening
+        if (s.autoTalk) { vm.autoTalkTaken(); if (hasMic()) vm.startTalk() else { talkAfterAsk = true; mic.launch(Manifest.permission.RECORD_AUDIO) } }
+    }
     // Talk is hands-free: the screen stays on while it lasts (turning off would end it)
     if (s.talking || live != null) StayAwake()
     val count = chat.messages.size + (if (live != null) 1 else 0)
@@ -391,10 +332,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
     Column(Modifier.fillMaxSize()) {
         TopBar(chat.title, s.loaded?.name ?: "no model loaded", back = { vm.go("chats") }) {
             // in a scene, ＋ starts a new one with the same character
-            TextButton(onClick = { if (ch != null) vm.startScene(ch) else vm.newChat(chat.persona) },
-                       modifier = Modifier.says(if (ch != null) "New scene" else "New chat")) {
-                Text("＋", color = Modern.label, fontSize = 20.sp)
-            }
+            IconBtn(Glyph.Plus, if (ch != null) "New scene" else "New chat") { if (ch != null) vm.startScene(ch) else vm.newChat(chat.persona) }
             if (chat.messages.isNotEmpty()) ChatMenu(vm, chat, onRename = { renaming = true }, onDelete = { deleting = true })
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -403,9 +341,12 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                 Text("Ask about ${chat.docName}. The model gets the parts of it that share your question's words, and you can see which under " +
                      "each answer. Small models get things wrong: check what matters.", color = Modern.dim)
             }
+            else if (chat.messages.isEmpty() && live == null && ch != null) item {
+                Text("${ch.name}, on ${s.loaded?.name ?: "no model yet"}. Everything stays on this phone." +
+                     (if (s.loaded == null) " Load a model under Models first." else ""), color = Modern.dim)
+            }
             else if (chat.messages.isEmpty() && live == null) item {
-                Text("${ch?.name ?: persona.name}, on ${s.loaded?.name ?: "no model yet"}. Everything stays on this phone." +
-                     (if (s.loaded == null) " Load a model under ⌬ Models first." else ""), color = Modern.dim)
+                Starters(persona.name, s) { q -> if (!vm.send(q)) vm.draft(chat.id, q) }
             }
             itemsIndexed(chat.messages) { i, m ->
                 val idle = s.live == null && !s.talking
@@ -414,7 +355,9 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                     // no answer came (it was stopped, or failed): ask again from here
                     onAgain = if (idle && i == chat.messages.lastIndex) vm::tryAgain else null)
                 else AiBubble(m, null, onAgain = if (idle && i == chat.messages.lastIndex && chat.messages.any { it.role == "user" }) vm::tryAgain else null,
-                              onMore = if (idle && i == chat.messages.lastIndex && m.cut.isNotEmpty() && m.content.isNotEmpty()) vm::goOn else null)
+                              onMore = if (idle && i == chat.messages.lastIndex && m.cut.isNotEmpty() && m.content.isNotEmpty()) vm::goOn else null,
+                              onListen = { if (vm.speaker.busy()) vm.speaker.hush() else vm.speaker.say(m.content, (ch?.voice ?: persona.voice)) },
+                              onReport = if (Edition.PLAY) ({ why -> vm.report(i, why) }) else null, onShow = { vm.unreport(i) })
             }
             live?.let { l -> item { AiBubble(null, l) } }
         }
@@ -424,15 +367,15 @@ fun ChatScreen(vm: UViewModel, s: UState) {
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
         if (renaming) RenameDialog(chat.title, { vm.renameChat(chat, it); renaming = false }) { renaming = false }
         if (ch == null && (chat.doc.isNotEmpty() || s.reading != null)) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("📄 " + (s.reading?.let { "Reading $it…" } ?: chat.docName), color = if (s.reading != null) Modern.amber else Modern.accent, fontSize = 13.sp,
+            Icon(Glyph.File, Modifier.padding(end = 8.dp), tint = if (s.reading != null) Modern.amber else Modern.accent, size = 16.dp)
+            Text(s.reading?.let { "Reading $it…" } ?: chat.docName, color = if (s.reading != null) Modern.amber else Modern.accent, fontSize = 13.sp,
                  maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (s.reading == null && s.live == null) Text("✕", color = Modern.label, fontSize = 15.sp, modifier = Modifier.says("Stop asking about this file")
-                .clip(CircleShape).clickable { vm.detach() }.padding(horizontal = 12.dp, vertical = 4.dp))
+            if (s.reading == null && s.live == null) IconBtn(Glyph.Close, "Stop asking about this file") { vm.detach() }
         }
         // the personality and thinking chips give way first, so Talk and the speaker always fit
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false)) {
-                Chip(if (ch != null) "🎭 ${ch.name}" else "☺ ${persona.name}", active = ch != null) { personaMenu = true }
+                Chip(ch?.name ?: persona.name, active = ch != null, icon = if (ch != null) Glyph.Person else Glyph.Smile) { personaMenu = true }
                 DropdownMenu(personaMenu, { personaMenu = false }) {
                     if (ch != null) {
                         DropdownMenuItem(text = { Text("Story memory" + if (chat.memory.isBlank()) "" else " ✓") },
@@ -441,7 +384,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                     }
                     Text("Characters", color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     s.characters.forEach { c ->
-                        DropdownMenuItem(text = { Text("🎭 " + c.name) }, onClick = { vm.setCharacter(c.id); personaMenu = false })
+                        DropdownMenuItem(text = { Text(c.name) }, onClick = { vm.setCharacter(c.id); personaMenu = false })
                     }
                     HorizontalDivider(color = Modern.edge)
                     Text("Personalities", color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -470,7 +413,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
             }
             Spacer(Modifier.weight(0.01f))
             Spacer(Modifier.width(8.dp))
-            Chip("🗣 Talk", active = s.talking, enabled = s.loaded != null && !busyElsewhere) {
+            Chip("Talk", active = s.talking, enabled = s.loaded != null && !busyElsewhere, icon = Glyph.Wave) {
                 when {
                     s.talking -> vm.endTalk()
                     hasMic() -> vm.startTalk()
@@ -478,7 +421,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                 }
             }
             Spacer(Modifier.width(6.dp))
-            Chip(if (s.settings.speak) "🔊" else "🔇", active = s.settings.speak,
+            Chip("", active = s.settings.speak, icon = if (s.settings.speak) Glyph.Speaker else Glyph.SpeakerOff,
                  modifier = Modifier.says(if (s.settings.speak) "Reading answers aloud. Tap to turn off" else "Read answers aloud")) {
                 if (s.settings.speak) vm.speaker.hush()
                 vm.saveSettings(s.settings.copy(speak = !s.settings.speak))
@@ -488,8 +431,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
         else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
             // hold to talk: Moonshine listens while the button is held
             val listening = s.listening
-            Text(if (listening) "●" else "🎙", fontSize = 20.sp, color = if (listening) Modern.red else Modern.text,
-                 modifier = Modifier.says("Hold to talk").padding(bottom = 6.dp).clip(CircleShape)
+            Box(Modifier.says("Hold to talk").padding(bottom = 6.dp).clip(CircleShape)
                      .background(if (listening) Modern.select else Modern.bg)
                      .border(1.dp, if (listening) Modern.red else Modern.edge, CircleShape)
                      .pointerInput(Unit) {
@@ -503,7 +445,7 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                              // the microphone closes
                              try { tryAwaitRelease() } finally { vm.stopListening() }
                          })
-                     }.padding(10.dp))
+                     }.padding(11.dp)) { Icon(Glyph.Mic, tint = if (listening) Modern.red else Modern.text) }
             Spacer(Modifier.width(8.dp))
             OutlinedTextField(text, { vm.draft(chat.id, it) }, Modifier.weight(1f), maxLines = 6, colors = fieldColors(),
                 placeholder = { Text(when {
@@ -513,15 +455,13 @@ fun ChatScreen(vm: UViewModel, s: UState) {
                     else -> "Message"
                 }, color = Modern.dim) }, shape = RoundedCornerShape(20.dp),
                 trailingIcon = if (ch != null || text.isNotEmpty()) null else ({
-                    TextButton(onClick = { attach.launch(ASKABLE) }, enabled = s.reading == null && s.live == null, modifier = Modifier.says("Add a file to ask about")) { Text("📎", fontSize = 18.sp) }
+                    IconBtn(Glyph.Clip, "Add a file to ask about", enabled = s.reading == null && s.live == null) { attach.launch(ASKABLE) }
                 }))
             Spacer(Modifier.width(8.dp))
-            if (live != null) {
-                Button(onClick = vm::stop, shape = CircleShape, colors = ButtonDefaults.buttonColors(
-                    containerColor = Modern.face, contentColor = Modern.red), modifier = Modifier.says("Stop")) { Text("■") }
-            } else {
-                Button(onClick = { if (vm.send(text)) vm.draft(chat.id, "") }, shape = CircleShape, modifier = Modifier.says("Send"),
-                       enabled = text.isNotBlank() && s.loaded != null && s.loading == null && s.live == null) { Text("↑") }
+            // sums, dates and timers need no model, so Send doesn't wait for one: anything else says what's missing
+            if (live != null) RoundBtn(Glyph.Stop, "Stop", Modern.face, Modern.red, Modifier.padding(bottom = 4.dp), onClick = vm::stop)
+            else RoundBtn(Glyph.Send, "Send", Modern.accent, Modern.panel, Modifier.padding(bottom = 4.dp), enabled = text.isNotBlank() && s.live == null) {
+                if (vm.send(text)) vm.draft(chat.id, "")
             }
         }
     }
@@ -543,9 +483,7 @@ private fun TalkPanel(vm: UViewModel, s: UState) {
            horizontalAlignment = Alignment.CenterHorizontally) {
         if (s.heard.isNotBlank()) Text("You: " + s.heard, color = Modern.dim, fontSize = 13.sp, maxLines = 2,
                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
-        Box(Modifier.size(120.dp).clip(CircleShape).background(Modern.face)
-                .border(3.dp, ring, CircleShape).clickable(enabled = canCut) { vm.interrupt() },
-            contentAlignment = Alignment.Center) {
+        Orb(ring, moving = s.talkPhase != "starting", onClick = if (canCut) vm::interrupt else null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(word, color = Modern.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text(hint, color = Modern.dim, fontSize = 11.sp)
@@ -593,7 +531,7 @@ private fun MemoryDialog(name: String, memory: String, onSave: (String) -> Unit,
 /** A small word under a bubble that does something. */
 @Composable
 internal fun Act(label: String, onClick: () -> Unit) = Text(label, color = Modern.label, fontSize = 12.sp,
-    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
+    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp))
 
 @Composable
 private fun YouBubble(text: String, onEdit: (() -> Unit)? = null, onAgain: (() -> Unit)? = null) {
@@ -610,13 +548,30 @@ private fun YouBubble(text: String, onEdit: (() -> Unit)? = null, onAgain: (() -
 }
 
 @Composable
-private fun AiBubble(m: Msg?, live: Live?, onAgain: (() -> Unit)? = null, onMore: (() -> Unit)? = null) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun AiBubble(m: Msg?, live: Live?, onAgain: (() -> Unit)? = null, onMore: (() -> Unit)? = null, onListen: (() -> Unit)? = null,
+                     onReport: ((String) -> Unit)? = null, onShow: (() -> Unit)? = null) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    var reporting by remember { mutableStateOf(false) }
+    if (m != null && m.reported.isNotEmpty()) {  // an answer you flagged stays out of sight
+        Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 760.dp).clip(RoundedCornerShape(18.dp)).background(Modern.face).padding(14.dp)) {
+            Text("You reported this answer (${m.reported.lowercase()}), so it's hidden.", color = Modern.dim, fontSize = 13.sp)
+            if (onShow != null) Row { Act("Show it again", onShow) }
+        }
+        return
+    }
     val thought = m?.thought ?: live?.thought ?: ""
     val answer = m?.content ?: live?.answer ?: ""
     var open by remember { mutableStateOf(false) }
     val parts = remember(answer) { blocks(answer) }
-    Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 760.dp).clip(RoundedCornerShape(18.dp)).background(Modern.face).padding(14.dp)) {
+    // the row of small actions has its own room to be tapped in, so the bubble needs little under it
+    val acts = m != null && (answer.isNotEmpty() || onAgain != null)
+    Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 760.dp).clip(RoundedCornerShape(18.dp)).background(Modern.face)
+        .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (acts) 3.dp else 14.dp)) {
+        if (m?.by == "app") Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyph.Bolt, tint = Modern.dim, size = 12.dp)
+            Text("  Worked out by the app, not a model", color = Modern.dim, fontSize = 11.sp)
+        }
         if (thought.isNotBlank()) {
             val words = remember(thought) { thought.split(' ', '\n').count { it.isNotBlank() } }
             Text((if (open) "▾ " else "▸ ") + (if (live != null && answer.isEmpty()) "Thinking… " else "Thought ") +
@@ -628,7 +583,7 @@ private fun AiBubble(m: Msg?, live: Live?, onAgain: (() -> Unit)? = null, onMore
         if (answer.isNotEmpty()) SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { parts.forEach { Part(it) } }
         }
-        else if (live != null && thought.isBlank()) Text(live.status.ifBlank { "…" }, color = Modern.dim, fontSize = 14.sp)
+        else if (live != null && thought.isBlank()) { if (live.status.isBlank()) Dots() else Text(live.status, color = Modern.dim, fontSize = 14.sp) }
         if (m != null) {
             val why = when {
                 m.cut.isEmpty() -> null
@@ -642,11 +597,14 @@ private fun AiBubble(m: Msg?, live: Live?, onAgain: (() -> Unit)? = null, onMore
                 Text(listOfNotNull(m.stats.ifBlank { null }, if (m.stopped) "stopped" else null).joinToString(" · "),
                      color = Modern.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             }
-            if (answer.isNotEmpty() || onAgain != null) Row {
+            if (answer.isNotEmpty() || onAgain != null) FlowRow(Modifier.offset(x = (-8).dp)) {
                 if (answer.isNotEmpty()) Act("Copy") { clip.setText(androidx.compose.ui.text.AnnotatedString(answer)) }
-                if (onAgain != null) Act("Try again", onAgain)
+                if (answer.isNotEmpty() && onListen != null) Act("Listen", onListen)
+                if (onAgain != null) Act(if (m.by == "app") "Ask the model instead" else "Try again", onAgain)
                 if (onMore != null) Act("Continue", onMore)
+                if (onReport != null && answer.isNotEmpty() && m.by != "app") Act("Report") { reporting = true }
             }
+            if (reporting && onReport != null) ReportDialog({ reporting = false; onReport(it) }) { reporting = false }
         }
     }
 }
@@ -710,7 +668,7 @@ fun ModelsScreen(vm: UViewModel, s: UState) {
                         s.loaded?.id == m.id -> Text("loaded", color = Modern.green, fontSize = 12.sp)
                     }
                     Box {
-                        TextButton(onClick = { menu = true }, modifier = Modifier.says("More for ${m.name}")) { Text("⋮", color = Modern.label) }
+                        IconBtn(Glyph.Dots, "More for ${m.name}") { menu = true }
                         DropdownMenu(menu, { menu = false }) {
                             if (s.loaded?.id == m.id) DropdownMenuItem(text = { Text("Unload (free the memory)") },
                                 onClick = { vm.unload(); menu = false })
@@ -865,7 +823,7 @@ fun CharactersScreen(vm: UViewModel, s: UState) {
         LazyColumn(Modifier.weight(1f)) {
             items(s.characters.distinctBy { it.id }, key = { it.id }) { c ->
                 Column(Modifier.fillMaxWidth().clickable { open = c }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("🎭 " + c.name + if (c.builtIn) "" else "  ·  yours", color = Modern.text, fontSize = 16.sp)
+                    Text(c.name + if (c.builtIn) "" else "  ·  yours", color = Modern.text, fontSize = 16.sp)
                     Text(c.scene.ifBlank { c.about }.ifBlank { "No scene yet." }, color = Modern.dim, fontSize = 13.sp,
                          maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -963,8 +921,26 @@ fun SettingsScreen(vm: UViewModel, s: UState) {
     val st = s.settings
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", back = { vm.go("chats") })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Text("Context: ${st.context} tokens", color = Modern.text)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            NavRow(Glyph.Chip, "Models", s.loaded?.name ?: "none loaded") { vm.go("models") }
+            NavRow(Glyph.Smile, "Personalities", "${s.personas.size} ways it can answer") { vm.go("personas") }
+            NavRow(Glyph.Person, "About you", when (s.facts.size) { 0 -> "tell it once, and it keeps it in mind"; 1 -> "1 thing it keeps in mind"
+                                                                     else -> "${s.facts.size} things it keeps in mind" }) { vm.go("about") }
+            NavRow(Glyph.Shield, "Privacy and backup", "lock ${if (st.lock) "on" else "off"} · " + (if (st.offline) "offline lock on" else
+                "${s.connections.size} connection${if (s.connections.size == 1) "" else "s"} made")) { vm.go("privacy") }
+            if (Edition.PLAY) NavRow(Glyph.Flag, "Reports", if (s.reports.isEmpty()) "answers you've flagged" else "${s.reports.size} flagged") { vm.go("reports") }
+            NavRow(Glyph.Help, "What Phosphor U can do", "a short guide, with things to try") { vm.go("guide") }
+            HorizontalDivider(color = Modern.edge, modifier = Modifier.padding(top = 8.dp))
+            Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Instant answers", color = Modern.text)
+                    Text("Sums, percentages, units, dates, timers and alarms are worked out by the app's own code: at once, exactly, and with " +
+                         "no model. Everything else goes to the model.", color = Modern.dim, fontSize = 12.sp)
+                }
+                Switch(st.instant, { vm.saveSettings(st.copy(instant = it)) })
+            }
+            Text("Context: ${st.context} tokens", color = Modern.text, modifier = Modifier.padding(top = 16.dp))
             Text("How much of the conversation the model holds. More takes more memory; a model " +
                  "reloads to use a new value.", color = Modern.dim, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -1002,31 +978,18 @@ fun SettingsScreen(vm: UViewModel, s: UState) {
                     Chip("$n s", active = st.pause == n) { vm.saveSettings(st.copy(pause = n)) }
                 }
             }
-            val out = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
-                if (uri != null) vm.backUp(uri)
-            }
-            val back = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                if (uri != null) vm.restore(uri)
-            }
-            Text("Your chats", color = Modern.text, modifier = Modifier.padding(top = 12.dp))
-            Text("They're only on this phone: uninstalling the app, or losing the phone, loses them. A backup is one " +
-                 "zip with your chats, personalities, characters, brain dumps, pictures, actions and the text of files you asked about (not the models). It isn't encrypted: keep it " +
-                 "somewhere you trust.", color = Modern.dim, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                Chip("Back up") { out.launch(Handoff.fileName("phosphor-u-backup").removeSuffix(".md") + ".zip") }
-                Chip("Restore") { back.launch(arrayOf("application/zip", "application/octet-stream")) }
-            }
             if (s.loaded != null) {
                 Text("Loaded: ${s.described}", color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
                 TextButton(onClick = { s.loaded.let { vm.load(it) } }) { Text("Reload with these settings") }
             }
             var licences by remember { mutableStateOf(false) }
-            Text("Phosphor U ${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} · free software, " +
+            Text("Phosphor U ${Edition.NAME.ifEmpty { "" }.let { if (it.isEmpty()) "" else "$it " }}${org.catetech.phosphor.u.BuildConfig.VERSION_NAME} · free software, " +
                  "GPL-3.0-or-later. Built on llama.cpp (MIT), LiteRT-LM (Apache-2.0), sherpa-onnx (Apache-2.0), " +
-                 "Moonshine (MIT), Silero VAD (MIT), Kokoro (Apache-2.0) and PdfBox-Android (Apache-2.0). Nothing you say or type leaves this phone.",
+                 "Moonshine (MIT), Silero VAD (MIT), Kokoro (Apache-2.0), PdfBox-Android (Apache-2.0) and the Inter typeface (OFL-1.1). Nothing you say or type leaves this phone.",
                  color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
             TextButton(onClick = { licences = true }) { Text("Licences and source") }
             if (licences) LicencesScreen { licences = false }
+            }
         }
     }
 }

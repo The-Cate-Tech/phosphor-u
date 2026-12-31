@@ -121,6 +121,16 @@ class Store(private val root: File) {
         write(File(root, "actions.json"), json.encodeToString(myActions().filterNot { it.id == id }))
     }
 
+    // -- About you, the connections the app has made, and answers you've flagged
+    fun facts(): List<Fact> = list("memory.json")
+    fun saveFacts(f: List<Fact>) = write(File(root, "memory.json"), json.encodeToString(f))
+
+    fun connections(): List<Connection> = list("connections.json")
+    fun addConnection(c: Connection) = synchronized(lock) { write(File(root, "connections.json"), json.encodeToString((connections() + c).takeLast(300))) }
+
+    fun reports(): List<Report> = list("reports.json")
+    fun saveReports(r: List<Report>) = write(File(root, "reports.json"), json.encodeToString(r.takeLast(200)))
+
     // -- files you ask about, brain dumps and pictures: a folder each, a file for each thing
     inner class Shelf<T>(name: String, private val kind: KSerializer<T>, private val id: (T) -> String) {
         private val dir = File(root, name).apply { mkdirs() }
