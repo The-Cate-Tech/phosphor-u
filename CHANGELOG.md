@@ -45,9 +45,9 @@ Phosphor's repository; those entries are the app's parts of Phosphor's changelog
 
 **Known limits:** a small model still gets date arithmetic wrong when asked in a sentence
 the app can't work out itself ("how long until my sister's birthday?"), and Qwen3 1.7B was seen to
-mistranslate a weekday; the translation window says to check. The assistant gesture, the
-app lock, the calendar and clock hand-offs and the Play Edition's asset pack have **not
-been tried on a real phone**: see docs/TESTING.md.
+mistranslate a weekday; the translation window says to check. Talk,
+the assistant, the app lock and timers were tried on a real phone; the calendar hand-off,
+locked backups and the Play Edition's asset pack **have not been**: see docs/TESTING.md.
 
 ## 0.21.0 (2026-12-29): useful in every app
 

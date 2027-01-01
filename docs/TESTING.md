@@ -123,13 +123,16 @@ What that found, and what was done:
 - A text box inside a dialog never settles in Robolectric (with any theme), so the
   passphrase form is tested outside its dialog.
 
-**Not tested:**
+By Dennis, on a phone, with the signed APK from the release (1 January 2027). He was given
+this list and reported that all of it works: Talk and the microphone; Phosphor U as the
+digital assistant; the app lock after two minutes away; a timer handed to the clock app;
+and the home screen and a chat on a foldable, folded and unfolded.
 
-- **Any phone.** So not: the assistant gesture and whether Android lists Phosphor U under
-  Digital assistant app; the fingerprint prompt; `FLAG_SECURE`; the hand-off to a real clock
-  or calendar app, least of all one that isn't Google's; the shortcuts on a real
-  launcher; thermal reports; how the new home screen feels on the Fold, folded and open;
-  how long Argon2id takes on a phone (0.25 s per try on this computer).
+**Not tested, or not reported on separately:**
+
+- On a phone: the calendar hand-off, the offline lock and connection list, a locked backup
+  and its restore, the app icon's shortcuts, thermal reports, and how long Argon2id takes
+  (0.25 s per try on the computer).
 - **The Play Edition anywhere near Google Play.** The bundle has not been uploaded,
   installed from Play, or reviewed, and the asset pack has not been read on a phone. The
   forms in docs/play/ are written from Google's published policies, not from an approval.
@@ -137,7 +140,8 @@ What that found, and what was done:
   download here (HTTP 429). Its line was tried on the Heretic variant of the same model
   and on Qwen3 1.7B.
 - LiteRT-LM with anything new. Rocky, RHEL, Debian and Arch: not run again for this version.
-- 0.21.0's features on a phone: still not reported back.
+- 0.21.0's features on a phone (the selection menu, brain dump, ask a file, Pixel): not
+  reported on one by one.
 
 ## By hand, before a release (on the Pixel 10 Pro Fold)
 
