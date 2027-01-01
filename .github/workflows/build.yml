@@ -63,7 +63,7 @@ jobs:
           PHOSPHOR_KEY_PASSWORD: ${{ secrets.PHOSPHOR_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::No release key in the repository's secrets: no release without it (README, Signing)"
+            echo "::error::No release key in the repository's secrets: no release without it (docs/BUILDING.md, Releases and signing)"
             exit 1
           fi
           version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
