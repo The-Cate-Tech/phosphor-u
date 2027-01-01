@@ -123,7 +123,7 @@ What that found, and what was done:
 - A text box inside a dialog never settles in Robolectric (with any theme), so the
   passphrase form is tested outside its dialog.
 
-By Dennis, on a phone, with the signed APK from the release (1 January 2027). He was given
+By Dennis, on a phone (reported 1 January 2027). He was given
 this list and reported that all of it works: Talk and the microphone; Phosphor U as the
 digital assistant; the app lock after two minutes away; a timer handed to the clock app;
 and the home screen and a chat on a foldable, folded and unfolded.
