@@ -40,9 +40,11 @@ PIXEL_DIR=~/pixel ./gradlew testDirectDebugUnitTest
    its pictures are in the form Google asks for.
 6. `scripts/check-play-bundle.py`, on that bundle: the app ID and target API; exactly the
    permissions docs/play/data-safety.md declares; the code shrunk, with its map; every
-   native method still known to its library by name, and the classes native code reads not
-   renamed; every native library built for 16 KB pages; the voice as an install-time pack;
-   the privacy policy inside.
+   class the manifest names still in the code under that name; every native method still
+   known to its library by name, the classes native code reads not renamed, and no native
+   library carrying the name of anything the shrinker renamed or took out; every native
+   library built for 16 KB pages; the voice as an install-time pack; the privacy policy
+   inside.
 7. On a tag only: a signed release APK and the release page. The build stops
    if the release key isn't in the repository's secrets.
 
@@ -175,6 +177,40 @@ By Claude, on Ubuntu 24.04 in the cloud. **Nothing of 0.22.1 has run on a phone.
   eight native libraries aligned for 16 KB pages; the voice's 366 files in the install-time
   pack; the policy inside. To see that the check can fail, the bundle was built once with
   sherpa-onnx's rule left out: the check stopped and named the renamed classes.
+- **Three more tests in that check, added after the first push of 0.22.1:** all 11 classes
+  the manifest names (the three screens, the app itself and seven of AndroidX's) are in the
+  shrunk code under those names; no native library carries the name of a class that
+  shrinking renamed; and, going by the shrinker's own list of what it removed (16,930
+  classes whole, and fields or methods from 6,591 more), it took out no class that a
+  library names, and no field or method that a library names of such a class. Each was seen
+  to fail. Given a list of classes with one screen taken out, the first stopped. Given the
+  bundle built without sherpa-onnx's rule and no list of kept packages, the second alone
+  named the renamed classes and their library (and, after its last change, a made-up
+  library that names a renamed class). And the bundle was built once more with a
+  rule that keeps sherpa-onnx's class names but not what is in them: the third found 25
+  fields and methods, in 20 classes, that the shrinker had removed and the library asks
+  for; no other test can see those, because what is removed is in no map.
+- **What the shrunk code finds by name while it runs, read out of the bundle** (its
+  `classes.dex` through `dexdump`, names turned back with the map). This is reading, not
+  running: it can show that a name is still there where one is looked up, not that the app
+  works.
+  - 159 places in 61 classes reach a class, a method or a field by name. None is in the
+    app's own code. They are AndroidX's (which brings its own rules), Kotlin's own and its
+    coroutine library's, the Kotlin reflection library (only LiteRT-LM brings it, for its
+    tool calling, which the app doesn't use), and three in the PDF library: an optional
+    JPEG 2000 decoder that neither edition has, a list of tag names, and the handler for a
+    PDF locked with a password, which is made by name and still has the constructor that
+    takes.
+  - Every class loaded by a fixed name is Android's or Java's own, or that decoder.
+  - The native libraries carry 70 names shaped like classes of the app's libraries. 69 are
+    in the code under those names; one is a sherpa-onnx class that isn't in either edition.
+    The method signatures they carry name only Android's and Java's classes. The app's own
+    native code asks for one of the app's methods by name, the one that takes each word of
+    an answer, and it is there.
+  - LiteRT-LM writes and reads its JSON through Gson's tree classes, not through
+    reflection. The PDF library's 112 data files are in the bundle as assets, which
+    shrinking doesn't touch. The app's own code uses a class's name in one place, inside
+    the message for a damaged PDF.
 - The bundle through Google's bundletool 1.18.1: it validates; base module 32 MB (41 MB
   before shrinking), the voice pack 345 MB, 377 MB in all (compressed downloads).
   `zipalign -c -P 16 4` passes on the three parts Play would install.
@@ -204,6 +240,11 @@ By Claude, on Ubuntu 24.04 in the cloud. **Nothing of 0.22.1 has run on a phone.
   three, and left five ordinary requests alone. They did not stop fake reviews.
 - Google's own pages were read again on 1 January 2027; what each asks and where the Play
   Edition stands is the table in [play/README.md](play/README.md).
+- **On GitHub, after the first push (2 January 2027):** the build of this repository at
+  `aea1405` and of the Play Edition's repository at `2f0504b` passed, both checks included,
+  with the same numbers as here. Run by hand there with "test APK" ticked, the Play
+  Edition's build made the APK (494 MB) and kept it with the run, at that time as a zip.
+  The secret scan of the whole history (gitleaks) passed in both repositories.
 
 What that found, and what was done:
 
@@ -226,8 +267,9 @@ What that found, and what was done:
   it, and it has to be done before anything goes to Play.
 - Anything on Google Play: no upload, no review, and the voice pack has not been read on a
   phone.
-- The Play Edition repository's signed build (there is no upload key yet) and its "test
-  APK" run on GitHub: the script behind it ran here, the workflow's own steps have not.
+- The Play Edition repository's signed build: there is no upload key yet. And its "test
+  APK" run with the APK kept as it is, not zipped: zipped it ran (above); the step that
+  replaced that had not run when this was written.
 - How much memory the app uses on a phone, which Play measures from 15 February 2027.
 - The rules on any model but the starter; LiteRT-LM with anything new; Rocky, RHEL, Debian
   and Arch, not run again for this version.

@@ -86,9 +86,10 @@ with the voice in a pack, so it is worth an hour on a phone before Google sees i
 the voice inside, signed with a throwaway key:
 
 - **From GitHub:** in the Play Edition's repository, Actions → build → Run workflow, tick
-  **test APK**. When it finishes (15 to 20 minutes), the run's page has
-  `Phosphor-U-Play-test-apk` under Artifacts: a zip with the APK in it (about 500 MB). It is
-  kept for a week.
+  **test APK**. When it finishes (about ten minutes), the run's page has
+  `Phosphor-U-Play-test.apk` under Artifacts (about 500 MB): the APK itself, not a zip, so a
+  phone can download it and install it. GitHub gives it only to someone signed in, and
+  keeps it for a week.
 - **Or on the computer:** `scripts/play-test-apk.sh` after building the bundle; the APK is
   `dist/Phosphor-U-Play-test.apk`.
 

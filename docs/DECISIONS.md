@@ -490,8 +490,14 @@ rule: the locked backup calls its Argon2 directly, and PdfBox-Android uses it on
 PDF locked to a certificate, which the app can't open in either edition because it never
 has a certificate to offer (a PDF locked with a password is opened with the phone's own
 AES). `scripts/check-play-bundle.py` reads a built bundle and fails when a native method's
-name is no longer one its library knows, or a kept class was renamed. **That is as far as
-a computer goes: the shrunk build has to be tried on a phone** (play/release.md, step 3),
+name is no longer one its library knows, or a kept class was renamed. Three of its tests
+need no list that someone has to keep up: every class the manifest names must be in the
+code under that name; no native library may carry the name of a class the shrinker
+renamed; and none may carry the name of a class the shrinker removed, or of a field or
+method it removed from a class the library names (the shrinker writes down what it
+removed). So a library that starts reading one more class by name after an update, or a
+rule that is narrowed by mistake, stops the build, not a phone. **That is as far as a
+computer goes: the shrunk build has to be tried on a phone** (play/release.md, step 3),
 and `scripts/play-test-apk.sh` makes the APK for it.
 
 **The listing's pictures are rewritten in Play's form, by a script with no dependencies.**

@@ -39,6 +39,15 @@ also runs `scripts/check-no-local-names.py` (docs/DECISIONS.md, "No computer's o
   pictures that changed were looked at one by one; they are the app's screens drawn from
   made-up sample data, and hold no text or camera data inside the files. Nothing personal
   was found.
+- 2 January 2027, after that push: this repository and the Play Edition's were cloned
+  fresh from GitHub. Every text file, the two new commit messages, and the name and address
+  of every commit were searched; the pictures that the push had not changed were looked at
+  as well, and none of the 41 in the Play Edition's repository holds text or camera data
+  inside the file; the secret scan of the whole history ran on GitHub in both. Nothing was
+  found in what the push added.
+- 2 January 2027, a second change (more tests in the bundle check, and the build's steps
+  brought up to date): every added line was searched before the push. No picture changed.
+  Nothing personal was found.
 
 ## What protects your chats
 

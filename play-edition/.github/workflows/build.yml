@@ -47,7 +47,7 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -71,13 +71,14 @@ jobs:
         if: inputs.test_apk && env.TAG == ''
         run: scripts/play-test-apk.sh app/build/outputs/bundle/playRelease/app-play-release.aab dist-test/Phosphor-U-Play-test.apk
 
-      - uses: actions/upload-artifact@v4
+      # kept as the APK itself, not zipped, so a phone can install it straight from the download
+      - uses: actions/upload-artifact@v7
         if: inputs.test_apk && env.TAG == ''
         with:
-          name: Phosphor-U-Play-test-apk
           path: dist-test/Phosphor-U-Play-test.apk
+          archive: false
           retention-days: 7
-          compression-level: 0
+          if-no-files-found: error
 
       - name: Signed bundle
         if: env.TAG != ''

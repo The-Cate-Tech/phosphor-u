@@ -30,10 +30,12 @@ the app. Not on Play yet.
   crash note.
 - **Two checks run on every push:** `scripts/check-play-listing.py` (the listing's texts and
   pictures against Play's limits) and `scripts/check-play-bundle.py` (the bundle: the
-  permissions it asks for, its code, its native libraries, 16 KB pages, the voice pack).
+  permissions it asks for, its code, that what Android and native code find by name is
+  still there under that name after shrinking, 16 KB pages, the voice pack).
 - **A test APK:** `scripts/play-test-apk.sh`, or "test APK" when the Play Edition
   repository's build is run by hand, makes one APK from the bundle to try on a phone before
-  anything goes to Play.
+  anything goes to Play. GitHub keeps it as the APK itself, so a phone can install it from
+  the download.
 - **`docs/play/` brought up to Google's pages as they read on 1 January 2027:** the size
   limits (a base module may be 500 MB now), the code and memory requirements of 15 February
   2027, what each kind of developer account shows the public, what a privacy policy must

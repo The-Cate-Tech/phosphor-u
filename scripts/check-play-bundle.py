@@ -4,15 +4,21 @@
 """Looks inside a built Play Edition bundle (.aab) for what Google's pages ask of an upload
 and what a shrunk build can silently lose. Python's own library only.
 
-    scripts/check-play-bundle.py app/build/outputs/bundle/playRelease/app-play-release.aab
+    scripts/check-play-bundle.py app/build/outputs/bundle/playRelease/app-play-release.aab [usage.txt]
 
   the app ID, the version, and that it targets Android 16 (API 36) or newer
   the permissions: exactly the ones docs/play/data-safety.md declares, so a library that
       adds one (an advertising ID, say) stops the build before it reaches Play
   the code: how much there is, and that it went through R8 when there is more than 10 MB of
       it (Play's rule from 15 February 2027), with the map Play uses to read crash reports
-  every native method in the code still has the name its library knows it by, and the
-      classes native code reads by name (proguard-play.pro) kept theirs, after shrinking
+  every class the manifest names (the screens, the app itself, what starts with it) is
+      still in the code under that name, after shrinking
+  every native method in the code still has the name its library knows it by, the classes
+      native code reads by name (proguard-play.pro) kept theirs, and no library carries
+      the name of a class that shrinking renamed or took out, or of a field or method it
+      took out of such a class (read from usage.txt, the shrinker's own list of what it
+      removed, which Gradle writes beside the bundle; given no such file, that part is
+      skipped and said so)
   every native library is laid out for 16 KB memory pages
   the voice is there as an install-time asset pack
 
@@ -173,10 +179,71 @@ def jni_symbol(descriptor, method):
 KEPT_WHOLE = ("com.k2fsa.sherpa.onnx.", "com.google.ai.edge.litertlm.", "org.catetech.phosphor.u.engine.LlamaNative", "org.catetech.phosphor.u.pixel.SpriteNative")
 
 
+# Elements of a manifest whose android:name is a class Android itself creates by that name.
+COMPONENTS = ("application", "activity", "activity-alias", "service", "receiver", "provider")
+
+
+def manifest_classes(found, package):
+    """-> {class name: where the manifest names it}. A class Android starts by name: the
+    app, its screens, services, receivers and providers, and what androidx.startup is
+    told to start (a <meta-data> whose value is "androidx.startup")."""
+    out = {}
+    for i, (element, attr, value) in enumerate(found):
+        where = None
+        if element in COMPONENTS and attr in ("name", "appComponentFactory", "backupAgent", "targetActivity"):
+            where = f"<{element}> {attr}"
+        elif element == "meta-data" and attr == "name" and any(
+                e == "meta-data" and a == "value" and v == "androidx.startup" for e, a, v in found[i + 1:i + 2]):
+            where = "started by androidx.startup"
+        if where and re.fullmatch(r"\.?[A-Za-z_][\w$]*(\.[A-Za-z_][\w$]*)*", value):
+            name = package + value if value.startswith(".") else value
+            if not name.startswith("android."):      # Android's own, not in the app's code
+                out.setdefault(name, where)
+    return out
+
+
+def names_in_libraries(sos):
+    """-> {a/b/C: [libraries]} for everything in a native library that is shaped like the name
+    of a class as native code asks for one: a/b/C, or La/b/C; inside a method's signature"""
+    out = {}
+    for lib, data in sorted(sos.items()):
+        for name in {m.group(0).decode() for m in re.finditer(rb"[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)+", data)}:
+            out.setdefault(name, []).append(lib)
+            if name[0] == "L":
+                out.setdefault(name[1:], []).append(lib)
+    return out
+
+
+def removed_by_shrinker(path):
+    """usage.txt, R8's list of what it took out -> (classes gone whole, {class: names of the
+    fields and methods it lost}). A class alone on a line is gone; "a.b.C:" is followed by
+    the members it lost, one to a line, as Java would declare them."""
+    whole, some, cls = set(), {}, None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.rstrip()
+            if not line:
+                continue
+            if line[0].isspace():
+                if cls:
+                    declared = line.split("(")[0].split()
+                    if declared:
+                        some[cls].add(declared[-1])
+            elif line.endswith(":"):
+                cls = line[:-1]
+                some[cls] = set()
+            else:
+                whole.add(line)
+                cls = None
+    return whole, some
+
+
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     aab = zipfile.ZipFile(sys.argv[1])
+    # Gradle writes the shrinker's list to outputs/mapping/playRelease/, the bundle to outputs/bundle/playRelease/
+    usage = pathlib.Path(sys.argv[2]) if len(sys.argv) == 3 else pathlib.Path(sys.argv[1]).resolve().parent.parent.parent / "mapping" / "playRelease" / "usage.txt"
     names = aab.namelist()
 
     # ---- the manifest
@@ -218,6 +285,17 @@ def main():
     if shrunk and "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map" not in names:
         bad("shrunk, but the bundle carries no map of the new names: Play couldn't read its crash reports")
 
+    # ---- what Android starts by name is still there under that name
+    wanted = manifest_classes(found, get("package"))
+    missing = sorted(n for n in wanted if "L" + n.replace(".", "/") + ";" not in classes)
+    for n in missing:
+        bad(f"the manifest names {n} ({wanted[n]}), and the code has no class of that name: "
+            "the app would stop as it starts. The shrinker renamed or removed it (app/proguard-play.pro)")
+    if not wanted:
+        bad("the manifest names no class at all: it wasn't read properly")
+    elif not missing:
+        print(f"ok  the manifest: all {len(wanted)} classes it names are in the code under those names")
+
     # ---- native code and Kotlin find each other by name
     libs = [n for n in names if re.fullmatch(r"base/lib/arm64-v8a/[^/]+\.so", n)]
     if not libs:
@@ -245,7 +323,7 @@ def main():
         bad("LlamaNative.Sink.piece, which the engine calls for every word of an answer, has lost its name (app/proguard-play.pro)")
     if natives == 0:
         bad("the code has no native methods at all: the engines are missing")
-    renamed = 0
+    renamed, looked = 0, ""
     if shrunk and "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map" in names:
         # The map lists each class as "old -> new:" and its members under it. A member that was
         # also copied into another method has extra lines that end in that method's name, so a
@@ -254,6 +332,7 @@ def main():
         def members_renamed(cls, seen):
             return [f"{cls}.{name}" for name, now in sorted(seen.items()) if "$" not in name and name not in now]
         was, seen, gone = None, {}, []
+        asked = names_in_libraries(sos)
         with aab.open("BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map") as f:
             for raw in f:
                 line = raw.decode("utf-8", "replace").rstrip("\n")
@@ -266,6 +345,9 @@ def main():
                     was, seen = (old, {}) if old.startswith(KEPT_WHOLE) and "$$" not in old else (None, {})
                     if was and old != now:
                         gone.append(f"{old} (now {now})")
+                    elif not was and old != now and old.replace(".", "/") in asked:
+                        # not in a package kept whole, and yet a library carries its name
+                        gone.append(f"{old} (now {now}), which {asked[old.replace('.', '/')][0]} names,")
                 elif was:
                     m = re.match(r"\s+(?:\d+:\d+:)?\S+ ([^\s(:]+)(?:\([^)]*\))?(?::\d+)* -> (\S+)$", line)
                     if m and "." not in m.group(1):
@@ -275,9 +357,34 @@ def main():
         renamed = len(gone)
         for g in gone[:20]:
             bad(f"{g} lost its name in shrinking, and native code reads it by name (app/proguard-play.pro)")
+        if len(gone) > 20:
+            bad(f"and {len(gone) - 20} more that lost their names")
+        # What the shrinker took out altogether isn't in the map. Its own list says: a class a
+        # library names, gone; or still there, but without a field or method the library names too.
+        if usage.is_file():
+            whole, some = removed_by_shrinker(usage)
+            taken = []
+            for name, carriers in sorted(asked.items()):
+                cls = name.replace("/", ".")
+                if cls in whole:
+                    taken.append(f"the shrinker removed {cls}, which {carriers[0]} names")
+                for member in sorted(some.get(cls, ())):
+                    for lib in carriers:
+                        if b"\x00" + member.encode() + b"\x00" in sos[lib]:
+                            taken.append(f"the shrinker took {member} out of {cls}, and {lib} names both")
+                            break
+            renamed += len(taken)
+            for t in taken[:20]:
+                bad(f"{t}: native code reads it by name (app/proguard-play.pro)")
+            if len(taken) > 20:
+                bad(f"and {len(taken) - 20} more that the shrinker took out")
+            looked = "anything the shrinker renamed or took out"
+        else:
+            looked = "a class the shrinker renamed"
+            print(f"--  what the shrinker took out was not looked at: no {usage.name} at {usage.parent}")
     if not lost and not renamed:
         print(f"ok  native code: all {natives} native methods are known to a library by their names" +
-              (", and the classes native code reads kept theirs" if shrunk else ""))
+              (f", the classes native code reads kept theirs, and no library names {looked}" if shrunk else ""))
 
     # ---- 16 KB pages: every loadable part of every library must be aligned to 16384 or more
     small = []
