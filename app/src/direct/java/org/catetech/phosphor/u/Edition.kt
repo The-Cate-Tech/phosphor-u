@@ -13,6 +13,8 @@ object Edition {
     const val GUARD = ""
     /** Where a reported answer can be sent: this edition has no reporting. */
     const val REPORT_TO = ""
+    /** The privacy policy on the web. The app carries the same words inside it (ui/Policy.kt). */
+    const val PRIVACY_URL = "https://github.com/The-Cate-Tech/phosphor-u/blob/main/PRIVACY.md"
 
     val models: List<CatalogEntry> = listOf(
         CatalogEntry("Gemma 4 E2B Heretic", "llama.cpp · Google's phone-sized Gemma 4 with its " +

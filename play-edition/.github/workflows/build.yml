@@ -2,15 +2,21 @@
 # Copyright (C) 2026 Dennis Godowsky
 #
 # Phosphor U Play Edition's builds.
-# - Every push and pull request: the Play Edition's unit tests, the licence check and its
-#   app bundle (unsigned).
+# - Every push and pull request: the Play Edition's unit tests, the licence check, the check
+#   that no file or commit names a computer of the maintainer's, its app
+#   bundle (unsigned), and the two checks against what Google asks of a listing and a bundle: the listing's texts and
+#   pictures (scripts/check-play-listing.py) and the bundle itself (scripts/check-play-bundle.py).
 # - A tag vX.Y.Z: the same, then the bundle signed with the *upload key* from this
 #   repository's secrets and attached to a GitHub release as
-#     Phosphor-U-Play-X.Y.Z.aab   for uploading to Play Console by hand
+#     Phosphor-U-Play-X.Y.Z.aab             for uploading to Play Console by hand
+#     Phosphor-U-Play-X.Y.Z-mapping.txt.gz  turns the short names in a crash note back into real ones
 #     SHA256SUMS
 #   Nothing here uploads to Google Play: that is done in Play Console (docs/play/release.md).
-#   Without the upload key a tag fails loudly: a bundle signed with any other key is refused
-#   by Play.
+#   Without the upload key, or without the address reports go to, a tag fails loudly: Play
+#   refuses a bundle signed with any other key, and an app whose reports reach nobody.
+# - Run by hand with "test APK" ticked: also one APK made from the bundle, to try on a phone
+#   before Play (scripts/play-test-apk.sh). It is kept with the run for a week, signed with a
+#   throwaway key, and is not a release.
 name: build
 
 on:
@@ -23,6 +29,10 @@ on:
       tag:
         description: "Rebuild the release for this existing tag (vX.Y.Z)"
         required: false
+      test_apk:
+        description: "test APK: also make one APK from the bundle, to try on a phone before Play"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -49,7 +59,25 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           python3 scripts/check-licences.py
+          python3 scripts/check-no-local-names.py
           ./gradlew --no-daemon testPlayDebugUnitTest bundlePlayRelease
+
+      - name: What Google asks of a listing and of a bundle
+        run: |
+          python3 scripts/check-play-listing.py
+          python3 scripts/check-play-bundle.py app/build/outputs/bundle/playRelease/app-play-release.aab
+
+      - name: One APK to try on a phone (throwaway key, not a release)
+        if: inputs.test_apk && env.TAG == ''
+        run: scripts/play-test-apk.sh app/build/outputs/bundle/playRelease/app-play-release.aab dist-test/Phosphor-U-Play-test.apk
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.test_apk && env.TAG == ''
+        with:
+          name: Phosphor-U-Play-test-apk
+          path: dist-test/Phosphor-U-Play-test.apk
+          retention-days: 7
+          compression-level: 0
 
       - name: Signed bundle
         if: env.TAG != ''
@@ -64,14 +92,22 @@ jobs:
             echo "::error::No upload key in the repository's secrets: no release without it (docs/play/release.md)"
             exit 1
           fi
+          if [ -z "$REPORT_EMAIL" ]; then
+            echo "::error::No PLAY_REPORT_EMAIL in the repository's secrets: Report in the app would reach nobody, and Play asks that reports reach the developer (docs/play/release.md)"
+            exit 1
+          fi
           version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           [ "v$version" = "$TAG" ] || { echo "::error::$TAG, but app/build.gradle.kts says $version"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           PHOSPHOR_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew --no-daemon bundlePlayRelease "-Pphosphor.reportEmail=$REPORT_EMAIL"
           rm -f "$RUNNER_TEMP/upload.jks"
+          python3 scripts/check-play-bundle.py app/build/outputs/bundle/playRelease/app-play-release.aab
           mkdir -p dist
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/Phosphor-U-Play-$version.aab"
-          (cd dist && sha256sum *.aab > SHA256SUMS && cat SHA256SUMS)
+          # signed with the upload key, and not with a test key: Play refuses any other
+          jarsigner -verify "dist/Phosphor-U-Play-$version.aab" | grep -q "jar verified" || { echo "::error::the bundle isn't signed"; exit 1; }
+          gzip -9 -c app/build/outputs/mapping/playRelease/mapping.txt > "dist/Phosphor-U-Play-$version-mapping.txt.gz"
+          (cd dist && sha256sum Phosphor-U-Play-* > SHA256SUMS && cat SHA256SUMS)
 
       - name: Release
         if: env.TAG != ''

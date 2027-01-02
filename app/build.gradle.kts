@@ -33,8 +33,8 @@ android {
         applicationId = "org.catetech.phosphor.u"
         minSdk = 31
         targetSdk = 36  // Android 16: Google Play takes nothing older from a new app (docs/DECISIONS.md)
-        versionCode = 2200  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
-        versionName = "0.22.0"
+        versionCode = 2201  // only ever goes up: Android refuses an update with a lower one (docs/DECISIONS.md)
+        versionName = "0.22.1"
         ndk { abiFilters += "arm64-v8a" }  // phones; the voice and engines ship arm64 only
         externalNativeBuild {
             cmake {
@@ -82,7 +82,10 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false  // LiteRT-LM and sherpa-onnx reach their classes by name
+            // the APK from GitHub is not shrunk: LiteRT-LM and sherpa-onnx reach their classes by
+            // name. The Play Edition's release is (androidComponents, below), with these rules
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-play.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
@@ -112,6 +115,31 @@ android {
         }
     }
     androidResources { noCompress += listOf("onnx", "bin", "txt") }
+}
+
+// The privacy policy travels inside the app, word for word the one published with the source
+// (PRIVACY.md at the top): Google Play wants it in the app as well as on the listing, and a
+// copy made by hand would drift. Shown by ui/Policy.kt.
+abstract class PrivacyPolicyAsset : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val policy: RegularFileProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+    @TaskAction fun copy() {
+        val dir = assets.get().asFile
+        dir.deleteRecursively(); dir.mkdirs()
+        policy.get().asFile.copyTo(dir.resolve("PRIVACY.md"))
+    }
+}
+val privacyPolicyAsset = tasks.register<PrivacyPolicyAsset>("privacyPolicyAsset") {
+    policy.set(rootProject.layout.projectDirectory.file("PRIVACY.md"))
+}
+androidComponents {
+    // Google Play measures how much of an app's code has been shrunk, optimised and renamed, and
+    // from 15 February 2027 asks 25 % of each of an app with more than 10 MB of it; this one
+    // has 29 MB (docs/play/release.md). So the Play Edition's release goes through R8, with
+    // what must keep its name listed in proguard-play.pro. Only that one: the APK from GitHub
+    // and every debug build stay as they are.
+    beforeVariants(selector().withName("playRelease")) { it.isMinifyEnabled = true }
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(privacyPolicyAsset, PrivacyPolicyAsset::assets) }
 }
 
 dependencies {

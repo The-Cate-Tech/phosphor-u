@@ -2,6 +2,8 @@
 
 Play Console → Grow → Store presence → Main store listing. The limits are Play's: 30
 characters for the name, 80 for the short description, 4000 for the full one.
+`python3 scripts/check-play-listing.py` counts them and checks every picture below against
+what Google asks for; GitHub runs it on every push.
 
 ## App name (22 of 30)
 
@@ -67,22 +69,53 @@ Phosphor U is free software under the GNU General Public License, version 3 or l
 - **Email:** the support address (required, and shown publicly)
 - **Website:** `https://github.com/The-Cate-Tech/phosphor-u-play`
 - **Phone:** leave empty
+- **Privacy policy** (Policy → App content): `https://github.com/The-Cate-Tech/phosphor-u-play/blob/main/PRIVACY.md`
+  ([privacy-policy.md](privacy-policy.md))
 
 ## Graphics ([graphics/](graphics/), redrawn by `scripts/play-graphics.sh`)
 
-| Play asks for | File | Size |
+| Play asks for | File | Form |
 |---|---|---|
-| App icon | `icon-512.png` | 512 × 512 PNG |
-| Feature graphic | `feature-1024x500.png` | 1024 × 500 PNG |
-| Phone screenshots (2 to 8) | `phone-1.png` … `phone-8.png` | 1080 × 1920 PNG (9:16) |
+| App icon | `icon-512.png` | 512 × 512, 32-bit PNG with alpha, up to 1024 KB. Play rounds the corners itself |
+| Feature graphic | `feature-1024x500.png` | 1024 × 500, 24-bit PNG with no alpha |
+| Phone screenshots (2 to 8) | `phone-1.png` … `phone-8.png` | 1080 × 1920 (9:16), 24-bit PNG with no alpha |
+
+Google asks for screenshots and the feature graphic without an alpha channel, and for the
+icon with one ([preview assets](https://support.google.com/googleplay/android-developer/answer/9866151)).
+`scripts/play-graphics.sh` writes each in its form (`scripts/png-for-play.py`). Four or more screenshots at 1080 pixels is what
+Play asks before it will show an app in its featured places; there are eight.
 
 The screenshots, in order: home; a chat; instant answers; the assistant window; a brain
 dump; asking a file; Pixel; privacy and backup. They are the real screens drawn from the
-app's code with made-up sample data, so they show nothing personal. Play wants at least
-two; tablet screenshots are optional and none are provided.
+app's code with made-up sample data, so they show nothing personal, and they have no status
+bar, no phone drawn around them and no words laid over them, which is how Play wants them.
+
+**Tablet and Chromebook screenshots** are optional (Play suggests four or more, 1080 to 7680
+pixels, 16:9 or 9:16) and none are provided. The app runs on a tablet and an unfolded
+phone; without these pictures Play shows the phone ones there.
+
+### Alt text
+
+Play Console has a box for a description of each picture, for people who use a screen
+reader: 140 characters at most.
+
+| File | Alt text |
+|---|---|
+| `feature-1024x500.png` | Phosphor U: local AI on your phone itself. Private, offline, no account. |
+| `phone-1.png` | Home: six tools, pinned and recent chats, and a box to ask anything. |
+| `phone-2.png` | A chat that explains what chmod 640 does, with the model's thinking folded away above the answer. |
+| `phone-3.png` | Instant answers worked out by the app itself: a tip, the days until Easter, miles in kilometres, a timer. |
+| `phone-4.png` | The assistant window answering a question over another app. |
+| `phone-5.png` | A brain dump: what was said, sorted into to-dos, dates and notes. |
+| `phone-6.png` | Asking a PDF about the rent: the answer, and the pages it came from. |
+| `phone-7.png` | Pixel: small pixel-art sprites and stick-figure sketches made from a few words. |
+| `phone-8.png` | Privacy and backup: app lock, offline lock, the privacy policy, backups, and every connection the app has made. |
 
 ## What the listing must not say
 
-Play's metadata rules: no "best", "#1" or "free" in the name; nothing the app doesn't do; no
-mention of other apps' names as keywords. The texts above keep to that. If you edit them,
-keep the sentence about mistakes: Play's reviewers look for AI apps that overpromise.
+Play's metadata rules: no "best", "#1", "top", "new" or "free" in the name or the short
+description, no emoji there, and no "download now"; nothing the app doesn't do; no other
+apps' names as keywords. The texts above keep to that, and `scripts/check-play-listing.py`
+checks the name and the short description for those words. "Free software" in the full
+description is the licence, not a price. If you edit them, keep the sentence about
+mistakes: Play's reviewers look for AI apps that overpromise.

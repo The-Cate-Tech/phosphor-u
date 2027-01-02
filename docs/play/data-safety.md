@@ -1,8 +1,9 @@
 # Data safety form
 
-Play Console → Policy → App content → Data safety. These are the answers for 0.22.0. They
+Play Console → Policy → App content → Data safety. These are the answers for 0.22.1. They
 are true only while the app stays as it is: if a library that phones home is ever added,
-this form has to change first.
+this form has to change first. The form asks for the privacy policy's address first
+([privacy-policy.md](privacy-policy.md)), and what it says has to agree with the policy.
 
 ## Data collection and security
 
@@ -47,3 +48,13 @@ type as *shared*, *optional*, with the purpose *App functionality*, and to say s
 | `USE_BIOMETRIC` | the optional app lock (Android's own prompt) |
 
 None of these is on Play's list of permissions that need a separate declaration form.
+
+Play Console's own list for the bundle shows a fifth line,
+`org.catetech.phosphor.u.play.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. It is AndroidX's:
+a permission the app defines for itself so that no other app can send it broadcasts. Nobody
+is asked for it and it reaches no data.
+
+`scripts/check-play-bundle.py` reads the built bundle's manifest and stops the build when
+the permissions aren't exactly these, so a library that brings one of its own (an
+advertising ID, network state) is found before the bundle reaches Play, and this page and
+the form are changed first.

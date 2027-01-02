@@ -27,6 +27,19 @@ The results are public under [Actions](https://github.com/The-Cate-Tech/phosphor
 This was not an antivirus scan, and it did not cover older releases. No scan
 catches everything, so reports are welcome.
 
+## Privacy check of each push
+
+Since 1 January 2027 a change is searched for personal details before it is pushed: the
+names of family and friends, a computer's or an account's own name, private addresses,
+home folder paths, personal email addresses, keys and tokens. The added lines and the
+commit message are searched, and changed pictures are looked at. On every push GitHub
+also runs `scripts/check-no-local-names.py` (docs/DECISIONS.md, "No computer's own name").
+
+- 2 January 2027 (0.22.1), before the push: every added line was searched, and the 23
+  pictures that changed were looked at one by one; they are the app's screens drawn from
+  made-up sample data, and hold no text or camera data inside the files. Nothing personal
+  was found.
+
 ## What protects your chats
 
 Android keeps the app's files from other apps and encrypts them with the phone's lock;

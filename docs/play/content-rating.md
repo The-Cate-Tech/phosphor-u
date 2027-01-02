@@ -61,6 +61,18 @@ See [review-notes.md](review-notes.md): all of the app is available without sign
   no library in the app adds one. Check after any dependency update:
   `aapt2 dump permissions` on the built APK.)
 
+## Age-restricted content, and child safety standards
+
+- Play's Age-Restricted Content and Functionality policy (the "Restrict minor access"
+  switch is required) covers real-money gambling, dating and matchmaking, and apps that
+  connect strangers to chat. Phosphor U is none of these, so nothing is required. With
+  18 and over as the only target age group, Play Console may still offer to restrict minor
+  access: saying yes agrees with everything else declared here.
+- The Child Safety Standards policy covers social, dating, and anonymous or random chat
+  apps. Not this one: nobody meets anybody in it.
+
+(Both read on 1 January 2027; the second was widened to chat apps on 26 August 2026.)
+
 ## Sensitive permissions and APIs
 
 None of the app's permissions needs a declaration form (no SMS, call log, location, all-files

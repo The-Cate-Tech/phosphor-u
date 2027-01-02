@@ -1,77 +1,53 @@
-# Phosphor U: privacy policy
+# The privacy policy, and where Google Play wants it
 
-*Effective 31 December 2026. Applies to Phosphor U and Phosphor U Play Edition, version
-0.22.0 and later.*
+The policy itself is [PRIVACY.md](../../PRIVACY.md), at the top of the repository. It is
+one file, and Play wants it in two places:
 
-Phosphor U is an app that runs AI models on your phone. It is made by Dennis Godowsky
-(Cate-Tech). This policy says what the app does with your information. The short version:
-**it stays on your phone, and the developer never receives any of it.**
+| Where | What to give |
+|---|---|
+| Play Console → Policy → App content → Privacy policy | `https://github.com/The-Cate-Tech/phosphor-u-play/blob/main/PRIVACY.md` |
+| Inside the app | nothing to do: the build copies PRIVACY.md into the app (`app/build.gradle.kts`), and it is read under Settings → Privacy and backup → **Read the privacy policy**, and at the foot of Settings. It needs no connection, and offers the web page too |
 
-## What the app collects
+Google's rule, from its [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
+(read 1 January 2027): every app posts a privacy policy link in Play Console **and** a link
+or the text inside the app, also an app that collects nothing.
 
-**Nothing is collected by the developer or by anyone else.** The app has no account, no
-analytics, no advertising, no crash reporting service and no server of its own.
+## What Google asks of the policy, and where it is
 
-## What stays on your phone
+| Google asks for | In PRIVACY.md |
+|---|---|
+| a title that calls it a privacy policy | the first line |
+| the app, or the developer named on the listing, named in it | the first paragraph names both editions and Dennis Godowsky (Cate-Tech) |
+| who the developer is, and a way to ask about privacy | Contact |
+| what is accessed, collected, used and shared, and with whom | What is collected; What the app can reach on your phone, and why; The internet; What leaves the phone |
+| how it is kept safe | How your information is kept safe |
+| how long it is kept, and how it is deleted | How long it is kept, and how to delete it |
+| a public address that isn't a PDF, isn't limited to some countries and can't be edited by visitors | the GitHub page above |
 
-The app keeps these in its own private storage on your phone, where other apps cannot read
-them:
+`PolicyTest` fails the build when one of these parts goes missing from the file, when the
+copy in the app isn't the file, or when the file uses Markdown the app can't draw (a table,
+a link in brackets).
 
-- your chats, personalities and characters;
-- brain dumps (the text of what you said; the sound itself is never kept);
-- pictures you make in Pixel;
-- the text of files you ask about;
-- what you tell it to remember about you ("About you");
-- your settings, and a list of the downloads the app has made;
-- the model files you download or import;
-- reports of answers you flagged, until you send or delete them.
+## Before the first upload
 
-Android's cloud backup is switched off for the app. Uninstalling the app deletes all of it.
+- **The support email.** Contact says "the support email address shown on the app's Google
+  Play listing" and gives the issues page, which is a way to ask and so meets the rule. When
+  the address is chosen, write it into that sentence as well: a reviewer then finds it
+  without opening the listing.
+- **Read it once as your own promise.** It says a report someone emails you is kept in your
+  mailbox, used only to decide which models the app offers, shown to nobody else, and
+  deleted when they ask. If you'd do it differently, change the sentence, not the practice.
+- **The address is in the app** (`PRIVACY_URL` in each edition's `Edition.kt`; a test checks
+  it). If the policy ever moves, say to a site of its own, change it there, in this file, in
+  Play Console and in the listing, and leave a copy at the old address: apps already
+  installed still point to it.
 
-## The microphone
+A site of its own would be GitHub Pages for the repository (Settings → Pages → Deploy from a
+branch → `main`, `/ (root)`). It isn't needed: Play's rule is met by the page above.
 
-The app uses the microphone only while you hold the microphone button, during Talk, during a
-brain dump, or when you ask the assistant window to listen. Speech is turned into text on
-the phone. No sound is stored or sent anywhere.
+## When the policy changes
 
-## The internet
-
-The app connects to the internet only when you tap a download: a model, from Hugging Face
-(huggingface.co and the servers it sends the download through). Hugging Face receives what
-any download reveals: your IP address and which file was fetched. Nothing about you or
-your chats is sent. The app lists every connection it has made (Settings → Privacy and
-backup), and its Offline lock refuses all connections.
-
-## What leaves the phone, and only when you send it
-
-- A chat, note or picture you choose to share or save to a file.
-- A backup you make. You choose where it is saved, and can lock it with a passphrase.
-- A report about an answer, if you tap Send: it opens your email app with the answer, your
-  question, and the name of the model, addressed to the developer. You see it before it is
-  sent, and it is sent by your email app, not by Phosphor U.
-- A timer, alarm or calendar entry you ask for is handed to your clock or calendar app.
-
-## Children
-
-The app is not directed at children under 13 and collects no information from anyone.
-
-## Changes
-
-If this policy changes, the new version will be published at the same address with a new
-date.
-
-## Contact
-
-Dennis Godowsky, at the support email address shown on the app's Google Play listing, or
-through https://github.com/The-Cate-Tech/phosphor-u-play/issues
-
----
-
-**For Dennis, not part of the policy:** Play needs this at a public web address that isn't a
-PDF. Two ways that need no server: (1) the address of this file on GitHub once the repository
-is public,
-`https://github.com/The-Cate-Tech/phosphor-u-play/blob/main/docs/play/privacy-policy.md`;
-(2) GitHub Pages for the repository (Settings → Pages → Deploy from a branch → `main`,
-`/docs`), which serves it at
-`https://the-cate-tech.github.io/phosphor-u-play/play/privacy-policy`. Delete this note
-from the copy you publish, and put your support email in the Contact section.
+Change PRIVACY.md and its date, in phosphor-u. The next release carries the new text inside
+the app; the web page changes when the Play Edition's repository is written again
+(`scripts/make-play-repo.sh`). If what leaves the phone changes, the Data safety form
+([data-safety.md](data-safety.md)) changes first, before the release.

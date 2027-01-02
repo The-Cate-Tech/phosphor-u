@@ -11,17 +11,19 @@ One source, two apps (`direct` and `play` in `app/build.gradle.kts`):
 | Where it comes from | an APK you download | Google Play, once listed |
 | App ID | `org.catetech.phosphor.u` | `org.catetech.phosphor.u.play` |
 | Needs Google Play | no: works on GrapheneOS with no Google apps | to install and update |
-| Google libraries inside | none | none |
+| Google Play libraries inside | none | none |
 | Starter model | Gemma 4 E2B Heretic | Gemma 4 E2B, as published |
-| Added to your prompts | nothing | one line: no sexual content involving minors, no help harming children or deceiving people |
+| Added to your prompts | nothing | a few sentences: no sexual content involving minors, no help harming children, nothing written to trick or defraud people |
 | Report on answers | no | yes, kept on the phone; sent only if you send it |
 | The voice | inside the APK | an install-time asset pack |
+| The code | as written | shrunk by R8, which Play asks for |
 
 Both can be on one phone; a backup from one restores in the other. The Play Edition has its
 own repository, [phosphor-u-play](https://github.com/The-Cate-Tech/phosphor-u-play), which
 `scripts/make-play-repo.sh` writes from this one, so there is one place to change things.
-What Google Play needs (the listing, the data-safety and rating answers, the privacy
-policy, the reviewer's notes and the release steps) is in [docs/play/](play/README.md).
+What Google Play needs (the listing, the data-safety and rating answers, the reviewer's
+notes and the release steps) is in [docs/play/](play/README.md). Both editions carry the
+same [privacy policy](../PRIVACY.md), inside the app and on the web.
 Why it's built this way: [docs/DECISIONS.md](DECISIONS.md#two-editions-0220).
 
 ## With the rest of the Phosphor suite

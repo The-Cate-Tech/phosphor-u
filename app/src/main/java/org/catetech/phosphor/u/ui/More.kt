@@ -276,6 +276,9 @@ fun PrivacyScreen(vm: UViewModel, s: UState) {
             Text("Your chats, notes, pictures and what you've told it are files in this app's own storage on this phone. Nothing is sent anywhere: " +
                  "there are no accounts, no analytics and no ads. Phosphor U uses the internet only when you tap a download, and every time it does is listed below.",
                  color = Modern.dim, fontSize = 13.sp)
+            var policy by remember { mutableStateOf(false) }
+            TextButton(onClick = { policy = true }) { Text("Read the privacy policy") }
+            if (policy) PolicyScreen { policy = false }
             SwitchRow("App lock", "Ask for your fingerprint, face or the phone's PIN to open Phosphor U, and again after a minute away. It also keeps " +
                 "the app out of screenshots and the recent-apps picture.", st.lock) { vm.setLock(it) }
             SwitchRow("Offline lock", "Refuse every connection, downloads included, until you turn this off.", st.offline) { vm.saveSettings(st.copy(offline = it)) }

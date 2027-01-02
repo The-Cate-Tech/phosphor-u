@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** What only the Play Edition does: its own model list, its line on every prompt, and a way
+/** What only the Play Edition does: its own model list, its rules on every prompt, and a way
  *  to flag an answer. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -50,6 +50,8 @@ class PlayEditionTest {
     @Test fun itIsThePlayEditionWithItsOwnId() {
         assertTrue(Edition.PLAY); assertEquals("Play Edition", Edition.NAME)
         assertEquals("org.catetech.phosphor.u.play", BuildConfig.APPLICATION_ID)
+        // the address given to Google Play for the privacy policy is this edition's own repository
+        assertEquals("https://github.com/The-Cate-Tech/phosphor-u-play/blob/main/PRIVACY.md", Edition.PRIVACY_URL)
     }
 
     @Test fun noModelItOffersHasItsRefusalsRemoved() {

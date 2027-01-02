@@ -79,6 +79,9 @@ app's files, which Android already keeps from other apps and encrypts with the p
 lock. The assistant window and the window over selected text open without the lock, since
 they show none of your chats; with the lock on, the assistant isn't told what's in About you.
 
+The whole of it, as a policy: [PRIVACY.md](PRIVACY.md). The app carries the same text
+(Settings → Privacy and backup).
+
 ## More
 
 | | |
@@ -88,7 +91,7 @@ they show none of your chats; with the lock on, the assistant isn't told what's 
 | [Building](docs/BUILDING.md) | the source, the build, signing |
 | [Testing](docs/TESTING.md) | what was tested, and what wasn't |
 | [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) | why, what's next, what changed |
-| [Licensing](docs/LICENSING.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | |
+| [Licensing](docs/LICENSING.md) · [Security](SECURITY.md) · [Privacy policy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) | |
 
 ## AI assistance
 

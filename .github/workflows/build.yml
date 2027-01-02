@@ -2,9 +2,12 @@
 # Copyright (C) 2026 Dennis Godowsky
 #
 # Phosphor U's builds.
-# - Every push and pull request: the unit tests of both editions, the licence check, a debug
+# - Every push and pull request: the unit tests of both editions, the licence check, the check
+#   that no file or commit names a computer of the maintainer's (scripts/check-no-local-names.py), a debug
 #   build of the GitHub edition and the Play Edition's bundle (unsigned: it's built to see
-#   that it builds, and isn't published from here).
+#   that it builds, and isn't published from here), and the two checks against what Google
+#   asks of a Play listing and bundle (scripts/check-play-listing.py, scripts/check-play-bundle.py),
+#   so a change here that breaks one is found before it is copied to the Play Edition's repository.
 # - A tag vX.Y.Z (scripts/tag-release.sh makes one): the same, then the APK built and
 #   signed with the release key from the repository's secrets, and published as a
 #   GitHub release with these files:
@@ -52,7 +55,10 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           python3 scripts/check-licences.py
+          python3 scripts/check-no-local-names.py
           ./gradlew --no-daemon testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug bundlePlayRelease
+          python3 scripts/check-play-listing.py
+          python3 scripts/check-play-bundle.py app/build/outputs/bundle/playRelease/app-play-release.aab
 
       - name: Signed release APK
         if: env.TAG != ''

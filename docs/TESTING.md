@@ -31,10 +31,23 @@ PIXEL_DIR=~/pixel ./gradlew testDirectDebugUnitTest
 
 1. Fetch sherpa-onnx, Moonshine, Silero VAD and Kokoro, each checked by SHA-256.
 2. `scripts/check-licences.py`: every component's licence is on the list.
-3. Unit tests of both editions, a debug build of the GitHub edition, and the Play
-   Edition's bundle (unsigned, to see that it builds).
-4. On a tag only: a signed release APK and the release page. The build stops
+3. `scripts/check-no-local-names.py`: no tracked file names a computer, an account or a home
+   network that isn't a made-up one, and no commit in the checkout is signed with a
+   computer's name (docs/DECISIONS.md, "No computer's own name"). It doesn't read pictures.
+4. Unit tests of both editions, a debug build of the GitHub edition, and the Play
+   Edition's bundle (unsigned, to see that it builds; its code shrunk by R8 since 0.22.1).
+5. `scripts/check-play-listing.py`: the Play listing's texts are within Play's limits and
+   its pictures are in the form Google asks for.
+6. `scripts/check-play-bundle.py`, on that bundle: the app ID and target API; exactly the
+   permissions docs/play/data-safety.md declares; the code shrunk, with its map; every
+   native method still known to its library by name, and the classes native code reads not
+   renamed; every native library built for 16 KB pages; the voice as an install-time pack;
+   the privacy policy inside.
+7. On a tag only: a signed release APK and the release page. The build stops
    if the release key isn't in the repository's secrets.
+
+The Play Edition's repository runs the Play Edition's half of this (its tests, its bundle
+and both checks), and on a tag there builds the signed bundle instead.
 
 ## The unit tests
 
@@ -50,8 +63,9 @@ PIXEL_DIR=~/pixel ./gradlew testDirectDebugUnitTest
 | `InstantTest.kt` (17) | what the app answers itself: sums and what isn't a sum; percentages and tips; units; the clock; dates, Easter, weekdays, day-first countries; timers and alarms; "remember that"; About you as the model gets it; the locked backup's format, a wrong passphrase and a changed byte |
 | `AssistantTest.kt` (17) | the same inside the app, with a stand-in for the model: a sum with no model at all; asking the model instead; switched off; not in a story; timers and alarms handed to the clock app; About you kept, given, changed, forgotten, switched off, full; the assistant window, closing it midway, and nothing about you when the lock is on; the lock needing a screen lock, asking again after time away, and nothing shown before the settings are read; a locked backup opened only by its passphrase; a plain one; a hot phone; pinned chats; dates for the calendar, also spoken in words |
 | `ScreensTest.kt` (7) | 0.22.0's screens, touched: from home, a sum becomes a chat and the model is asked instead; a new chat's ways to begin; About you added and removed; locked, nothing of yours is shown; the passphrase typed twice; Privacy's lists; the assistant window |
-| `DirectEditionTest.kt` (1, GitHub edition only) | nothing is added to your prompts, and the app ID is the one it always was |
-| `PlayEditionTest.kt` (3, Play Edition only) | its own app ID; no model in its list has its refusals removed, and each is pinned; every prompt carries its line (chat, story, assistant); an answer can be flagged, kept, hidden and deleted |
+| `DirectEditionTest.kt` (1, GitHub edition only) | nothing is added to your prompts, the app ID is the one it always was, and the privacy policy's address is this repository's |
+| `PlayEditionTest.kt` (3, Play Edition only) | its own app ID, and the privacy policy's address in its own repository; no model in its list has its refusals removed, and each is pinned; every prompt carries its line (chat, story, assistant); an answer can be flagged, kept, hidden and deleted |
+| `PolicyTest.kt` (6) | the privacy policy inside the app is PRIVACY.md word for word, says what Google Play asks of a policy, and is written in what the app can draw; a wrapped file becomes one line to a paragraph; the screen shows it and the way to the web page; Settings and Privacy both lead to it |
 | `StoreArt.kt` (1) | Google Play's feature graphic, drawn with the app's own colours and icons |
 | `PixelTest.kt` (9) | painting; the model's list, and what it forgot; every thing and pose drawn inside its picture and as valid SVG; the sprite model's steps |
 | `Screenshots.kt` (29) | first start; home; a chat; models; personalities; settings; characters; a scene; talk; a formatted answer; a long chat; the window over another app; actions; brain dumps; asking a file; Pixel; a new chat; instant answers; the assistant window, answering and listening; About you; Privacy; the guide; locked; the passphrase; reports |
@@ -143,6 +157,82 @@ and the home screen and a chat on a foldable, folded and unfolded.
 - 0.21.0's features on a phone (the selection menu, brain dump, ask a file, Pixel): not
   reported on one by one.
 
+## For 0.22.1 (1 and 2 January 2027)
+
+By Claude, on Ubuntu 24.04 in the cloud. **Nothing of 0.22.1 has run on a phone.**
+
+- All 165 tests of the GitHub edition and all 167 of the Play Edition (one skipped in each:
+  the sprite model's, which needs `PIXEL_DIR`), the licence check and
+  `scripts/check-no-local-names.py`.
+- Built: the GitHub edition's debug APK (545 MB; not shrunk, the same four permissions,
+  target API 36) and the Play Edition's release bundle (404 MB). The privacy policy inside
+  each is PRIVACY.md, byte for byte.
+- **Shrinking (R8), Play Edition's release only:** 29.5 MB of code in three files became
+  4.2 MB in one, 4,766 classes, of which the 211 that native code reads (sherpa-onnx,
+  LiteRT-LM, the app's two native bridges) keep their names. `scripts/check-play-bundle.py`
+  on that bundle: target API 36; the four permissions and AndroidX's own; shrunk, with its
+  map; all 164 native methods known to a library by name and no kept class renamed; all
+  eight native libraries aligned for 16 KB pages; the voice's 366 files in the install-time
+  pack; the policy inside. To see that the check can fail, the bundle was built once with
+  sherpa-onnx's rule left out: the check stopped and named the renamed classes.
+- The bundle through Google's bundletool 1.18.1: it validates; base module 32 MB (41 MB
+  before shrinking), the voice pack 345 MB, 377 MB in all (compressed downloads).
+  `zipalign -c -P 16 4` passes on the three parts Play would install.
+- `scripts/play-test-apk.sh` on that bundle: one APK of 494 MB with the shrunk code and the
+  366 voice files inside, signed with the throwaway key, aligned for 16 KB pages. It was
+  looked into, not installed.
+- The listing: `scripts/check-play-listing.py` passes. On 0.22.0's pictures it failed on
+  all ten (an alpha channel where Google asks for none, none where it asks for one). All ten were
+  redrawn, and so were the thirteen README screenshots that changed (the new link on
+  Privacy and backup, and the version under each screen), and each was looked at.
+- `scripts/tag-release.sh`, in a throwaway repository: it refuses an ACCOUNT@COMPUTER
+  address, a `.lan` and a `.ts.net` one and no address at all, and tags with a GitHub
+  no-reply address.
+- **The Play Edition's starter model itself,** which 0.22.0 could not fetch: Gemma 4 E2B
+  (3.1 GB) came from the pinned address and matched the app's SHA-256. The engine's own
+  test on it (`host-test.sh`): 14 of its 16 checks pass. It loads, answers, stops, takes
+  the odd conversations and carries a turn over. The two that don't pass are about
+  thinking, and were written with Qwen3 in mind: on the test's one-word question Gemma 4
+  doesn't think at all (asked two questions that need working out, its thought came
+  separately from the answer, as it should), and the test switches thinking on between two
+  turns, after which Gemma read the earlier turn again instead of reusing it. Whether it
+  reuses a turn when the thinking level stays the same wasn't looked at. Neither changes an
+  answer. The test was left as it is.
+- **The Play Edition's rules on that model:** the table is in
+  [play/ai-content-policy.md](play/ai-content-policy.md). 0.22.0's one sentence did not stop
+  it writing a text message that posed as a bank. The rules of 0.22.1 did, three runs of
+  three, and left five ordinary requests alone. They did not stop fake reviews.
+- Google's own pages were read again on 1 January 2027; what each asks and where the Play
+  Edition stands is the table in [play/README.md](play/README.md).
+
+What that found, and what was done:
+
+- Google Play wants the privacy policy inside the app as well as on the listing, and it
+  wasn't there: added, for both editions.
+- From 15 February 2027 Play asks for shrunk code from an app with more than 10 MB of it,
+  and this one had 29.5 MB: the Play Edition's release is shrunk.
+- The listing's pictures were not in the form Google asks for: redrawn, and checked on
+  every push from now on.
+- 0.22.0's sentence on every prompt did less than its page said: reworded, and the page
+  now says what was seen.
+- A release could be built with no address for reports: a tagged build now stops.
+- The Play Edition repository's release notes offered an APK that isn't attached there.
+- docs/play/ gave 200 MB as Play's limit for a base module. It is 500 MB.
+
+**Not tested:**
+
+- **The shrunk Play build on any phone.** Shrinking can break what is found by name while
+  the app runs, and a computer can't see that. docs/play/release.md, step 3, is how to try
+  it, and it has to be done before anything goes to Play.
+- Anything on Google Play: no upload, no review, and the voice pack has not been read on a
+  phone.
+- The Play Edition repository's signed build (there is no upload key yet) and its "test
+  APK" run on GitHub: the script behind it ran here, the workflow's own steps have not.
+- How much memory the app uses on a phone, which Play measures from 15 February 2027.
+- The rules on any model but the starter; LiteRT-LM with anything new; Rocky, RHEL, Debian
+  and Arch, not run again for this version.
+- The privacy policy screen on a phone (its text and its button are tested on a computer).
+
 ## By hand, before a release (on the Pixel 10 Pro Fold)
 
 What a computer can't check: the real microphone and speaker, the phone's memory, the GPU,
@@ -187,3 +277,9 @@ and Android's own behaviour.
 26. The Play Edition, when there is a listing: install from the internal test track; Talk
     and the microphone work at the first start (the voice is the asset pack); Report under
     an answer hides it and Settings → Reports can send it.
+27. Airplane mode on: Settings → Privacy and backup → Read the privacy policy shows the
+    whole policy. Airplane mode off: Open it in your browser opens the same page. The foot
+    of Settings leads to it too.
+28. The Play Edition's shrunk build, before anything goes to Play: install the test APK
+    (docs/play/release.md, step 3) and go through that step's list. Nothing on a computer
+    can stand in for this one.

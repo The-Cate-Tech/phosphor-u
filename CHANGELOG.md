@@ -3,6 +3,51 @@
 Phosphor U's own changes. Until 0.18.5 the app was released with Phosphor, from
 Phosphor's repository; those entries are the app's parts of Phosphor's changelog.
 
+## 0.22.1 (2027-01-02): what Google Play asks for
+
+Nothing changes in how the app answers. This version makes the Play Edition ready for
+Google's forms and checks, and adds one thing to both editions: the privacy policy, inside
+the app. Not on Play yet.
+
+**New**
+
+- **The privacy policy, in the app.** Settings → Privacy and backup → **Read the privacy
+  policy**, and at the foot of Settings. It is [PRIVACY.md](PRIVACY.md) word for word,
+  readable with no connection, with a button to the same page on the web. Google Play asks
+  every app for its policy in the app as well as on the listing.
+
+**Play Edition**
+
+- **Its release is shrunk by R8:** 29.5 MB of code becomes 4.2 MB, and the part of the
+  download that isn't the voice goes from 41 MB to 32 MB. From 15 February 2027 Google Play
+  asks this of apps with more than 10 MB of code. The APK from GitHub is not shrunk, and
+  is the same as before. **The shrunk build has not run on a phone yet.**
+- **The listing's pictures are in the form Google asks for:** screenshots and the feature
+  graphic without an alpha channel, the icon with one. The pictures of 0.22.0 were the
+  other way round. Each now has alt text.
+- **A release can't be built without the address reports go to,** so Report can't ship
+  pointing nowhere. The release also carries the map of its shortened names, for reading a
+  crash note.
+- **Two checks run on every push:** `scripts/check-play-listing.py` (the listing's texts and
+  pictures against Play's limits) and `scripts/check-play-bundle.py` (the bundle: the
+  permissions it asks for, its code, its native libraries, 16 KB pages, the voice pack).
+- **A test APK:** `scripts/play-test-apk.sh`, or "test APK" when the Play Edition
+  repository's build is run by hand, makes one APK from the bundle to try on a phone before
+  anything goes to Play.
+- **`docs/play/` brought up to Google's pages as they read on 1 January 2027:** the size
+  limits (a base module may be 500 MB now), the code and memory requirements of 15 February
+  2027, what each kind of developer account shows the public, what a privacy policy must
+  say, developer verification, and a table of where the Play Edition stands on each rule.
+
+**Fixed**
+
+- The Play Edition repository's release notes offered an APK that isn't attached there.
+  They now say what the bundle is for.
+- CONTRIBUTING.md and the Play Edition's README said the AI policy was still to come. It
+  is in the repository.
+- "Google libraries inside: none" in two tables now says "Google Play libraries": LiteRT-LM,
+  the second engine, is Google's, in both editions.
+
 ## 0.22.0 (2026-12-31): the whole app at a glance, an assistant, and two editions
 
 **New**

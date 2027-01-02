@@ -37,6 +37,11 @@ Robolectric (MIT), AndroidX Test (Apache-2.0) and ONNX Runtime for Java (MIT) on
 tools, and nothing of them is in the APK. How answers are formatted, the backup and the
 story format are this app's own code: 0.20.0 added no library to it.
 
+The Play Edition's release is shrunk by R8, which is part of Android's build tools, and
+`scripts/play-test-apk.sh` fetches Google's bundletool (Apache-2.0), pinned by SHA-256, to
+make a test APK from a bundle. Both work on the app from outside: neither is in it, and
+0.22.1 added no library either.
+
 **Models you download** are not part of the app. Each carries its own licence on its
 Hugging Face page; the app's download list names it (the starter, Gemma 4 E2B Heretic,
 is Apache-2.0; the Play Edition's starter, Gemma 4 E2B in unsloth's GGUF conversion, is

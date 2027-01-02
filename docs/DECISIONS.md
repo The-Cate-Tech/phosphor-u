@@ -461,6 +461,81 @@ against 36 broke all of them, and Paparazzi 2 needs a newer Android Gradle Plugi
 build uses. `targetSdk` is what Play and Android read; `compileSdk` is only which headers
 the code is built against.
 
+## Ready for Play (0.22.1)
+
+Written on 1 January 2027, after reading Google's own pages again that day. What was found
+is in [play/README.md](play/README.md), rule by rule.
+
+**The privacy policy is one file, and the app carries it.** Google asks every app for its
+policy on the listing and inside the app. `PRIVACY.md` at the top of the repository is the
+policy; the build copies it into the app's assets (`app/build.gradle.kts`), and
+`ui/Policy.kt` shows it with the app's own Markdown, so reading it makes no connection,
+which is the point of the app. A copy kept by hand would drift, and a policy that says one
+thing on the web and another in the app is worse than none. A test fails when the copy
+differs, when a part Google lists is missing, or when the file uses Markdown the app can't
+draw. Its web address is its page in the Play Edition's repository: public, not a PDF, not
+editable by a visitor, and there without a setting to switch on. GitHub Pages would give a
+nicer address and is not needed.
+
+**Only the Play Edition's release is shrunk (R8).** From 15 February 2027 Play asks apps
+with more than 10 MB of compiled code to have a quarter or more of it shrunk, optimised and
+renamed. Unshrunk, the app has 29.5 MB, most of it Bouncy Castle and PdfBox-Android, which
+it uses a small corner of. R8 leaves 4.2 MB. It is switched on for the one variant
+(`playRelease`) and nowhere else: the APK from GitHub has been run on phones as it is, and
+shrinking can break what is found by name while the app runs, which no test on a computer
+sees. What must keep its name is in `app/proguard-play.pro`: the app's two native bridges
+and the callback llama.cpp calls, and all of sherpa-onnx and LiteRT-LM, whose native code
+reads their classes by name and which bring no rules of their own. Bouncy Castle needs no
+rule: the locked backup calls its Argon2 directly, and PdfBox-Android uses it only for a
+PDF locked to a certificate, which the app can't open in either edition because it never
+has a certificate to offer (a PDF locked with a password is opened with the phone's own
+AES). `scripts/check-play-bundle.py` reads a built bundle and fails when a native method's
+name is no longer one its library knows, or a kept class was renamed. **That is as far as
+a computer goes: the shrunk build has to be tried on a phone** (play/release.md, step 3),
+and `scripts/play-test-apk.sh` makes the APK for it.
+
+**The listing's pictures are rewritten in Play's form, by a script with no dependencies.**
+Google asks for screenshots and the feature graphic without an alpha channel, and the
+drawing tests write one. `scripts/png-for-play.py` reads and writes PNG with Python's own
+library, so the graphics can be redrawn on a computer with nothing installed but what the
+build already needs. ImageMagick would have been one line, and one more thing to install.
+
+**Two checks instead of a checklist.** `scripts/check-play-listing.py` and
+`scripts/check-play-bundle.py` turn what Google's pages ask for into a failed build: a text
+too long, a picture in the wrong form, a permission a library brought along, a target API
+that has fallen behind, a library not built for 16 KB pages. A list in a document is read
+once; these run on every push, in both repositories.
+
+**No release without the address reports go to.** Play's AI-Generated Content policy wants
+reports to reach the developer. The address is a build setting, and 0.22.0 built happily
+without it, leaving Send with nobody to send to. A tagged build now stops.
+
+**The voice stays an asset pack.** It was made one when Play's limit for a base module was
+200 MB. The limit is 500 MB now, and the voice would fit. Moving it back would change
+nothing a person notices, and the pack is what has been built and checked.
+
+**Two corrections to "Two editions", above.** "No Google library" there means no Google
+*Play* library: LiteRT-LM is Google's, and is in both editions. And the 200 MB it gives for
+a base module is now 500 MB.
+
+## No computer's own name in the repository (0.22.1)
+
+The suite's rule since 1 January 2027, after a check of every repository found it in
+several: nothing here names one of the maintainer's computers or accounts. Not a host name,
+a tailnet or home-network name, an address, an account at a prompt or a home folder; not in
+a file, a test, a picture or a commit message, and not in the name and address a commit or
+a tag is signed with. Here it had got into one old tag, which git had signed with its own
+guess, ACCOUNT@COMPUTER, because it had been told no name.
+
+- `scripts/check-no-local-names.py` holds every tracked file to made-up names (`you`,
+  `this-computer`, `tail1234`, `100.101.102.103`) and looks at who signed the commits in
+  the checkout. It can't know the real names and must not, since written there they would
+  be public; so it can't tell a made-up `nas.lan` from a real one, and doesn't read
+  pictures. GitHub runs it on every push. It is the check Phosphor Local AI has as a test.
+- `scripts/tag-release.sh` refuses to tag when git has no name and address to sign with, or
+  one that is the computer's or a home network's.
+- What goes in from a terminal, a log or a screenshot gets made-up names first.
+
 ## Its own repository (0.18.6)
 
 **Moved out of Phosphor's repository, with its whole history.** Until 0.18.5 the app was

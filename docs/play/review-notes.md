@@ -30,6 +30,10 @@ Permissions: the microphone is used only for hold-to-talk, Talk, Brain dump and 
 assistant window, with speech recognised on the device. INTERNET is used only for model
 downloads the user taps; Settings > Privacy and backup lists every connection made.
 
+Privacy policy: in the app under Settings > Privacy and backup > "Read the privacy policy"
+(the full text, readable offline), and at the address on the store listing. The app
+collects no data: there is no account, no analytics and no server.
+
 The large install size is the on-device speech models (an install-time asset pack).
 ```
 
@@ -49,3 +53,5 @@ app working without any model, and the smallest model in the list is Qwen3 1.7B 
 | Why the microphone? | On-device speech recognition, only while the user is talking to the app |
 | Why does it register as an assistant? | So the user can choose it as the digital assistant app. It reads nothing from the screen |
 | Why so large? | 427 MB of speech models, delivered as an install-time asset pack |
+| Where is the privacy policy in the app? | Settings → Privacy and backup → Read the privacy policy; also at the foot of Settings |
+| Does a report reach the developer? | Settings → Reports → Send to the developer opens the person's email app, addressed to the support address. A release can't be built without that address |

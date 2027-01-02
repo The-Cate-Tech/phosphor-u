@@ -72,6 +72,8 @@ the **?** on the home screen.
 - ● **Offline lock.** One switch refuses every connection, downloads included.
 - ● **Every connection, listed.** Settings → Privacy and backup shows each time the app
   has used the internet: when, which servers, for which file, how much.
+- **The privacy policy, in the app** (0.22.1). Settings → Privacy and backup → Read the
+  privacy policy: the whole of [PRIVACY.md](../PRIVACY.md), with no connection needed.
 - ● **Backups you can lock.** Back up everything you made to one file, locked with a
   passphrase (AES-256-GCM, the key made by Argon2id), or as a plain zip if you'd rather.
   Restoring adds to what's there and loses nothing.
@@ -155,7 +157,7 @@ memory: 4K is the default; 8K or 16K need more RAM, and the model reloads to use
 </p>
 <p>
 <img src="screenshots/19-about-you.png" width="32%" alt="About you: five things the person has told it, each with a cross to forget it, a switch to use them in chats, and Forget everything">
-<img src="screenshots/20-privacy.png" width="32%" alt="Privacy and backup: App lock on, Offline lock, Back up and Restore, and the two downloads the app has ever made">
+<img src="screenshots/20-privacy.png" width="32%" alt="Privacy and backup: the privacy policy, App lock on, Offline lock, Back up and Restore, and the two downloads the app has ever made">
 <img src="screenshots/21-guide.png" width="32%" alt="What Phosphor U can do: Chat, Instant answers, Talk and The phone's assistant, each with something to try">
 </p>
 <p>

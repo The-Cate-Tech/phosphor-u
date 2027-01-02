@@ -52,8 +52,8 @@ read its licence.
 Phosphor U is written with an AI programming assistant, and says so. If you use one, that's
 fine. Say so in the commit with an `Assisted-by:` line naming the tool. Don't list an AI as
 an author or co-author, and don't let one sign off for you: you understand and have tested
-what you send, and you answer for it, not the tool. The Phosphor suite's AI policy will be
-added here as `AI-POLICY.md` when it is published.
+what you send, and you answer for it, not the tool. The Phosphor suite's AI policy is
+[AI-POLICY.md](AI-POLICY.md).
 
 ## Before you send it
 

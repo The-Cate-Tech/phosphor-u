@@ -989,6 +989,9 @@ fun SettingsScreen(vm: UViewModel, s: UState) {
                  color = Modern.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
             TextButton(onClick = { licences = true }) { Text("Licences and source") }
             if (licences) LicencesScreen { licences = false }
+            var policy by remember { mutableStateOf(false) }
+            TextButton(onClick = { policy = true }) { Text("Privacy policy") }
+            if (policy) PolicyScreen { policy = false }
             }
         }
     }

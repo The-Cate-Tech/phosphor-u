@@ -14,5 +14,6 @@ class DirectEditionTest {
         assertFalse(Edition.PLAY); assertEquals("", Edition.NAME); assertEquals("", Edition.GUARD)
         assertEquals("org.catetech.phosphor.u", BuildConfig.APPLICATION_ID)
         assertTrue(Catalog.starter.file.contains("heretic", ignoreCase = true))
+        assertEquals("https://github.com/The-Cate-Tech/phosphor-u/blob/main/PRIVACY.md", Edition.PRIVACY_URL)
     }
 }
